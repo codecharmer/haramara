@@ -113,7 +113,7 @@ final class CardPage implements Bootable {
 		}
 
 		$url  = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.3.0';
+		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.3.1';
 		$file = dirname( __DIR__, 2 ) . '/assets/js/loyalty.js';
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_readable( $file ) ) {
 			$ver = (string) filemtime( $file );
@@ -135,6 +135,12 @@ final class CardPage implements Bootable {
 		$login  = wp_login_url();
 		$login .= ( str_contains( $login, '?' ) ? '&' : '?' ) . 'redirect_to=';
 
+		// The brand seal the card's face is made of. It belongs to the theme;
+		// without it the script draws plain rings instead.
+		$seal = is_readable( get_theme_file_path( 'assets/images/logo-haramara.webp' ) )
+			? get_theme_file_uri( 'assets/images/logo-haramara.webp' )
+			: '';
+
 		$boot = array(
 			'rest'   => esc_url_raw( rest_url( self::NS . '/' ) ),
 			'ajax'   => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
@@ -143,6 +149,7 @@ final class CardPage implements Bootable {
 			// so a team member lands back on the card they scanned.
 			'login'  => esc_url_raw( $login ),
 			'cookie' => Members::COOKIE,
+			'seal'   => esc_url_raw( $seal ),
 			'lang'   => $lang,
 			'pages'  => array(
 				'es' => esc_url_raw( Members::page_url( 'es' ) ),
@@ -176,6 +183,7 @@ final class CardPage implements Bootable {
 			'qrHint'        => 'Muéstralo en barra al pagar.',
 			'stamps'        => 'Sellos',
 			'stampsOf'      => '%1$s de %2$s',
+			'sealsLabel'    => '%1$s de %2$s sellos encendidos',
 			'redeemed'      => 'Recompensas canjeadas',
 			'ready'         => 'Recompensas listas',
 			'readyOne'      => 'Tienes una recompensa lista. Pídela en barra.',
@@ -227,6 +235,7 @@ final class CardPage implements Bootable {
 			'qrHint'        => 'Show it at the bar when you pay.',
 			'stamps'        => 'Stamps',
 			'stampsOf'      => '%1$s of %2$s',
+			'sealsLabel'    => '%1$s of %2$s seals lit',
 			'redeemed'      => 'Rewards redeemed',
 			'ready'         => 'Rewards ready',
 			'readyOne'      => 'You have a reward ready. Ask for it at the bar.',
