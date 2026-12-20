@@ -4,13 +4,14 @@
  *
  * A member is an anonymous, device-registered identity: no account, no phone,
  * no email. The card is a signed token; staff scan its QR at the bar and stamp
- * it. Three surfaces carry the same card:
+ * it. These surfaces carry the same card:
  *
  *  - The web card (`/lealtad`, see CardPage): the page a guest reaches from the
  *    QR poster at the bar. The browser registers with a random device id it
  *    keeps in localStorage; a long-lived first-party cookie carries the token
  *    too, so a browser that purges script storage (Safari ITP) keeps its card.
  *  - Apple Wallet (WalletPass / WalletWebService).
+ *  - Google Wallet (GoogleWallet), once its credentials are configured.
  *  - The customer app's Lealtad tab.
  *
  * The web card's QR encodes the card URL (`…/lealtad/#card=<token>`), not the

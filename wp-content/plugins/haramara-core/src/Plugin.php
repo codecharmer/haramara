@@ -83,6 +83,7 @@ final class Plugin {
 			Loyalty\CardPage::class,
 			Loyalty\WalletPass::class,
 			Loyalty\WalletWebService::class,
+			Loyalty\GoogleWallet::class,
 
 			// SEO.
 			Seo\MetaTags::class,

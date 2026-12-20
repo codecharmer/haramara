@@ -17,6 +17,7 @@ declare( strict_types=1 );
 namespace Haramara\Core\Rest;
 
 use Haramara\Core\Contracts\Bootable;
+use Haramara\Core\Loyalty\GoogleWallet;
 use Haramara\Core\Loyalty\WalletPass;
 use Haramara\Core\Ordering\PickupScheduler;
 use Haramara\Core\Setup\Options;
@@ -127,6 +128,10 @@ final class AppRoutes implements Bootable {
 				// Whether this server can sign Apple Wallet loyalty passes; the
 				// app hides the "Agregar a Apple Wallet" button when false.
 				'wallet_pass'     => WalletPass::configured(),
+				// Whether to offer "Add to Google Wallet": the server can issue
+				// passes and is not held back in demo mode. The web card hides
+				// the button when false.
+				'google_wallet'   => GoogleWallet::offered(),
 				// The owner's reward rule (Ajustes → Lealtad). goal 0 = no rule
 				// announced: clients show plain counters and promise nothing.
 				'loyalty'         => Options::loyalty(),

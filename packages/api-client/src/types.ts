@@ -442,6 +442,8 @@ export interface AppConfig {
 	};
 	/** Whether the server can sign Apple Wallet loyalty passes (absent on pre-1.1.0 servers). */
 	wallet_pass?: boolean;
+	/** Whether the server can issue Google Wallet loyalty passes (absent on pre-1.4.0 servers). */
+	google_wallet?: boolean;
 	/** The reward rule in force (absent on pre-1.3.0 servers). */
 	loyalty?: LoyaltyRule;
 	min_app_version: string;
@@ -474,6 +476,15 @@ export interface LoyaltyCard {
 	available?: number;
 	/** The card's web link — what the web card's QR encodes (absent on pre-1.3.0 servers). */
 	url?: string;
+}
+
+/**
+ * The "Add to Google Wallet" link for a card (mirrored from
+ * Loyalty\\GoogleWallet::get_save_link). Open it; never fetch it.
+ */
+export interface GoogleWalletLink {
+	/** `https://pay.google.com/gp/v/save/<signed JWT>`. */
+	save_url: string;
 }
 
 /** The owner's reward rule (mirrored from Setup\\Options::loyalty). goal 0 = none announced. */

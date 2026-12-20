@@ -12,7 +12,8 @@
  * Three modes:
  *   1. No card yet → one line + "Crear mi tarjeta" (never auto-created, so
  *                    crawlers and passers-by do not mint cards).
- *   2. Card        → QR, counters, Apple Wallet, save link.
+ *   2. Card        → QR, counters, Apple Wallet (iPhone) or Google Wallet
+ *                    (Android), save link.
  *   3. Barra       → a team member opened a scanned card URL
  *                    (`#card=<token>`): stamp / redeem controls for THAT card.
  *                    Their own stored card is never touched.
@@ -42,6 +43,9 @@
 	var KEY_DEVICE = 'hmDevice';
 	var COOKIE = boot.cookie || 'hm_card';
 	var TOKEN_RE = /([a-z0-9]{8,64}\.[a-f0-9]{64})/;
+	// The team's way to the Google Wallet button while the server holds it
+	// back from guests (demo mode, before Google's approval).
+	var GW_PREVIEW = /[?&]google-wallet=1(?:&|$)/.test( window.location.search );
 	var HASH_RE = /[#&]card=/;
 
 	/** Poll the card while it is on screen, so a stamp shows up by itself. */
@@ -51,7 +55,9 @@
 	var state = {
 		token: '',
 		card: null,
-		config: { wallet_pass: false, loyalty: { goal: 0 } },
+		config: { wallet_pass: false, google_wallet: false, loyalty: { goal: 0 } },
+		// A Google Wallet link is being fetched: one tap, one request.
+		gwBusy: false,
 		note: '',
 		// Stamps the last drawn card showed, to light the new one.
 		shownStamps: -1,
@@ -363,6 +369,43 @@
 		return /iPhone|iPad|iPod/.test( ua ) || touchMac || macSafari;
 	}
 
+	function isAndroid() {
+		var data = navigator.userAgentData;
+		if ( data && data.platform ) {
+			return 'Android' === data.platform;
+		}
+		return /Android/i.test( navigator.userAgent || '' );
+	}
+
+	/**
+	 * "Add to Google Wallet": ask the server for this card's save link — it
+	 * creates the pass at Google on the way — then hand the phone over to
+	 * Google. Only a link on Google's own save address is ever followed.
+	 */
+	function addToGoogleWallet() {
+		if ( state.gwBusy ) {
+			return;
+		}
+		state.gwBusy = true;
+		say( t.working );
+
+		api( cardQuery( 'app/loyalty/google-wallet', state.token ) )
+			.then( function ( data ) {
+				var url = String( ( data && data.save_url ) || '' );
+				if ( 0 !== url.indexOf( 'https://pay.google.com/gp/v/save/' ) ) {
+					throw new Error( 'unexpected save link' );
+				}
+				say( '' );
+				window.location.assign( url );
+			} )
+			.catch( function () {
+				say( t.gwalletError );
+			} )
+			.then( function () {
+				state.gwBusy = false;
+			} );
+	}
+
 	/**
 	 * The QR figure, built once per card and re-seated on every redraw: a
 	 * stamp arriving must not send the image back to the server and leave
@@ -401,6 +444,26 @@
 						} ),
 					] ),
 					el( 'p', { class: 'hm-tarjeta__hint', text: t.walletHint } ),
+				] )
+			);
+		}
+
+		// Android only, and only once the server offers passes. The button is
+		// Google's own artwork, used as supplied (its brand guidelines): no
+		// theme button stands in for it when the file is missing.
+		if ( ( state.config.google_wallet || GW_PREVIEW ) && boot.google && boot.google.src && isAndroid() ) {
+			actions.push(
+				el( 'div', { class: 'hm-tarjeta__accion' }, [
+					el( 'button', { type: 'button', class: 'hm-tarjeta__gwallet', on: { click: addToGoogleWallet } }, [
+						el( 'img', {
+							src: boot.google.src,
+							alt: t.gwallet,
+							width: String( boot.google.width ),
+							height: String( boot.google.height ),
+							decoding: 'async',
+						} ),
+					] ),
+					el( 'p', { class: 'hm-tarjeta__hint', text: t.gwalletHint } ),
 				] )
 			);
 		}
