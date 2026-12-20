@@ -11,6 +11,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import type { LoyaltyCard } from '@haramara/api-client';
+import { useRef, useState } from 'react';
+import { Linking } from 'react-native';
 
 import { appApi } from './api';
 
@@ -58,4 +60,68 @@ export function useLoyaltyCard() {
 		queryFn: fetchCard,
 		staleTime: 30_000,
 	});
+}
+
+/** Google's own save address: the only kind of link this app hands the phone. */
+const GOOGLE_SAVE_URL = 'https://pay.google.com/gp/v/save/';
+
+/**
+ * How long a save link may take. The server creates the pass at Google on
+ * the way (up to a few calls of 8 s each, see Loyalty\GoogleWallet), and
+ * fetch on a phone has no time limit of its own.
+ */
+const GOOGLE_SAVE_TIMEOUT_MS = 30_000;
+
+export type GoogleWalletSaveStatus = 'idle' | 'busy' | 'error';
+
+/** Settles with the promise, or rejects once `ms` have passed; a late answer is then dropped. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error('timeout')), ms);
+		promise.then(
+			(value) => {
+				clearTimeout(timer);
+				resolve(value);
+			},
+			(error: unknown) => {
+				clearTimeout(timer);
+				reject(error);
+			},
+		);
+	});
+}
+
+/**
+ * "Add to Google Wallet": ask the server for this card's save link, then
+ * hand the phone over to Google with it. One tap is one request — `save`
+ * does nothing while one is in flight — and anything that goes wrong (no
+ * connection, the server's 503 while unconfigured, a link that is not
+ * Google's, no app to open it) ends in `error`, ready to be tried again.
+ */
+export function useGoogleWalletSave() {
+	const [status, setStatus] = useState<GoogleWalletSaveStatus>('idle');
+	// State lands a render late; the ref is what stops a second tap in the same beat.
+	const inFlight = useRef(false);
+
+	async function save(token: string) {
+		if (inFlight.current) return;
+		inFlight.current = true;
+		setStatus('busy');
+
+		try {
+			const link = await within(appApi.loyaltyGoogleWalletLink(token), GOOGLE_SAVE_TIMEOUT_MS);
+			const url = link?.save_url;
+			if (typeof url !== 'string' || !url.startsWith(GOOGLE_SAVE_URL)) {
+				throw new Error('unexpected save link');
+			}
+			await Linking.openURL(url);
+			setStatus('idle');
+		} catch {
+			setStatus('error');
+		} finally {
+			inFlight.current = false;
+		}
+	}
+
+	return { status, save };
 }

@@ -205,6 +205,7 @@ button on their card.
 | Pass title | Carries "[TEST ONLY]" | Clean |
 | Button on `/lealtad` for guests | Hidden (`HARAMARA_GOOGLE_WALLET_DEMO`) | Shown on Android |
 | Button for the team | `/lealtad/?google-wallet=1` on Android | Same as guests |
+| Button in the customer app | Hidden, for the team too | Shown on Android |
 | Stamps updating saved passes | Yes | Yes |
 
 Android guests lose nothing while this is pending: the web card is the card,
@@ -214,8 +215,18 @@ and it works without any wallet.
 
 - **Android only.** The web card shows the button when the browser reports
   Android; iPhones (and Safari on a Mac) keep the Apple button; other devices
-  get neither. The Expo
-  customer app does not offer Google Wallet yet (see follow-ups).
+  get neither.
+- **The customer app offers it too, on Android.** The Lealtad tab of the Expo
+  app shows the same Google badge under the QR when `/app/config` reports
+  `"google_wallet": true`, asks the same route for the save link and hands it
+  to the phone (`apps/customer/src/components/google-wallet-action.tsx`; the
+  artwork is the app's own copy of Google's two files, in
+  `apps/customer/assets/wallet/google/`). The badge follows the phone's
+  language — Google's English artwork on a phone set to English, the Latin
+  American Spanish one otherwise — and the line under it stays in the app's
+  Spanish. It reads the flag only: **while `HARAMARA_GOOGLE_WALLET_DEMO` is
+  set the app shows no button**, and it has no team preview like the web
+  card's `?google-wallet=1`. On iPhone the app is unchanged.
 - **The button is Google's.** `assets/wallet/google/add-to-google-wallet-es-419.svg`
   and `…-en-US.svg` are Google's files, byte for byte, from
   https://developers.google.com/wallet/retail/loyalty-cards/resources/brand-guidelines
@@ -295,12 +306,21 @@ the way the create-or-update logic expects; how the pass actually looks; how
 fast an update reaches the phone; whether Android hands the link to the Google
 Wallet app or opens it in the browser.
 
+The customer app's button was checked the same way, and no further: its
+states (one request however many taps, the wait, the failure line, a link
+that is not Google's refused, a server that never answers given up on after
+30 s) against a stand-in for the API in the app's web preview, and both badge
+files in an Android export of the bundle, byte for byte Google's. **It has
+not run on an Android phone**, so how the badge draws there and what Android
+does with the save link are still to be seen on the first build that has the
+flag on.
+
 ## Follow-ups (not built)
 
-- **Customer app.** The Expo app's Lealtad tab offers Apple Wallet only.
-  `AppApi.loyaltyGoogleWalletLink()` and the `google_wallet` config flag are
-  already in `packages/api-client`; the app needs the button (Google's Android
-  artwork) and `Linking.openURL(save_url)`.
+- **A team preview in the customer app.** In demo mode the web card has
+  `?google-wallet=1`; the app has nothing like it, so its button cannot be
+  tried against Google until `HARAMARA_GOOGLE_WALLET_DEMO` is removed (or with
+  a development build pointed at a server where the flag is on).
 - **A notification on each stamp.** Google supports it
   (`notifyPreference: NOTIFY_ON_UPDATE` on the update; it applies to
   `loyaltyPoints.balance`), capped at three per pass per day. Left out so both
