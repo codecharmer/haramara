@@ -15,7 +15,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { LoyaltyCard } from '@haramara/api-client';
 import { ApiError } from '@haramara/api-client';
+import { cardCode, LoyaltyNotices, type NoticeTarget } from '../../components/loyalty-notices';
+import { SupervisorSheet } from '../../lib/adjust';
 import { usePosApi } from '../../lib/auth';
+import { useOperator } from '../../lib/operator';
 import { color, radius, space, type } from '../../lib/theme';
 
 /**
@@ -26,6 +29,9 @@ import { color, radius, space, type } from '../../lib/theme';
  */
 const TOKEN_IN_SCAN = /[a-z0-9]{8,64}\.[0-9a-f]{64}/;
 
+/** The tab's two jobs: read a card at the bar, or write to the cards in guests' wallets. */
+type Mode = 'cards' | 'notices';
+
 type Phase =
 	| { kind: 'scanning' }
 	| { kind: 'loading'; token: string }
@@ -35,8 +41,15 @@ type Phase =
 export default function LoyaltyScanScreen() {
 	const insets = useSafeAreaInsets();
 	const api = usePosApi();
+	const { roster } = useOperator();
 	const [permission, requestPermission] = useCameraPermissions();
+	const [mode, setMode] = useState<Mode>('cards');
 	const [phase, setPhase] = useState<Phase>({ kind: 'scanning' });
+	// Set when "Enviarle un aviso" was tapped on a scanned card: the notice
+	// goes to that card alone until the sender changes it back to everyone.
+	const [noticeTarget, setNoticeTarget] = useState<NoticeTarget | null>(null);
+	// A send the server wants a supervisor for, waiting on the NIP sheet.
+	const [stepUp, setStepUp] = useState<{ label: string; settle: (authorization: string | null) => void } | null>(null);
 	const [manual, setManual] = useState('');
 	const [busy, setBusy] = useState(false);
 	// The camera keeps firing while the result panel is open; this gate makes
@@ -103,13 +116,31 @@ export default function LoyaltyScanScreen() {
 		setPhase({ kind: 'scanning' });
 	}, []);
 
+	const requestSupervisor = useCallback(
+		(label: string) => new Promise<string | null>((settle) => setStepUp({ label, settle })),
+		[],
+	);
+
 	const cameraAvailable = Platform.OS !== 'web' && permission?.granted;
+	const cards = mode === 'cards';
 
 	return (
 		<View style={[styles.screen, { paddingTop: insets.top + space(3) }]}>
 			<Text style={styles.title}>Lealtad</Text>
+			<View style={styles.modeRow}>
+				<Segment label="Tarjetas" active={cards} onPress={() => setMode('cards')} />
+				<Segment label="Avisos" active={!cards} onPress={() => setMode('notices')} />
+			</View>
 
-			{phase.kind === 'scanning' && (
+			{!cards && (
+				<LoyaltyNotices
+					target={noticeTarget}
+					onClearTarget={() => setNoticeTarget(null)}
+					requestSupervisor={requestSupervisor}
+				/>
+			)}
+
+			{cards && phase.kind === 'scanning' && (
 				<>
 					{cameraAvailable ? (
 						<View style={styles.cameraWrap}>
@@ -166,16 +197,16 @@ export default function LoyaltyScanScreen() {
 				</>
 			)}
 
-			{phase.kind === 'loading' && (
+			{cards && phase.kind === 'loading' && (
 				<View style={styles.panel}>
 					<ActivityIndicator color={color.accent} />
 					<Text style={styles.panelSoft}>Leyendo tarjeta…</Text>
 				</View>
 			)}
 
-			{phase.kind === 'card' && (
+			{cards && phase.kind === 'card' && (
 				<View style={styles.panel}>
-					<Text style={styles.member}>Tarjeta ·{phase.card.memberKey.slice(-6)}</Text>
+					<Text style={styles.member}>Tarjeta · {cardCode(phase.card.memberKey)}</Text>
 
 					<View style={styles.counters}>
 						<View style={styles.counter}>
@@ -213,13 +244,24 @@ export default function LoyaltyScanScreen() {
 						<Text style={styles.ghostText}>Registrar canje</Text>
 					</Pressable>
 
+					<Pressable
+						accessibilityRole="button"
+						style={styles.again}
+						onPress={() => {
+							setNoticeTarget({ token: phase.token, memberKey: phase.card.memberKey });
+							setMode('notices');
+						}}
+					>
+						<Text style={styles.noticeLink}>Enviarle un aviso</Text>
+					</Pressable>
+
 					<Pressable accessibilityRole="button" style={styles.again} onPress={reset}>
 						<Text style={styles.againText}>Escanear otra</Text>
 					</Pressable>
 				</View>
 			)}
 
-			{phase.kind === 'error' && (
+			{cards && phase.kind === 'error' && (
 				<View style={styles.panel}>
 					<Text style={styles.errorText}>{phase.message}</Text>
 					<Pressable accessibilityRole="button" style={styles.primary} onPress={reset}>
@@ -227,13 +269,59 @@ export default function LoyaltyScanScreen() {
 					</Pressable>
 				</View>
 			)}
+
+			{stepUp && (
+				<SupervisorSheet
+					actionLabel={stepUp.label}
+					action="notice"
+					supervisors={roster.filter((o) => o.role === 'supervisor')}
+					authorize={(key, pin, action) => api.operatorAuthorize(key, pin, action)}
+					onAuthorized={(authorization) => {
+						stepUp.settle(authorization);
+						setStepUp(null);
+					}}
+					onCancel={() => {
+						stepUp.settle(null);
+						setStepUp(null);
+					}}
+				/>
+			)}
 		</View>
+	);
+}
+
+function Segment({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityState={{ selected: active }}
+			onPress={onPress}
+			style={[styles.segment, active && styles.segmentActive]}
+		>
+			<Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>
+				{label}
+			</Text>
+		</Pressable>
 	);
 }
 
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.bg, paddingHorizontal: space(5), gap: space(4) },
 	title: { fontSize: type.display, fontWeight: '700', color: color.text },
+	modeRow: { flexDirection: 'row', gap: space(2) },
+	segment: {
+		flexGrow: 1,
+		borderRadius: radius.control,
+		borderWidth: 1,
+		borderColor: color.hairline,
+		paddingVertical: space(2.5),
+		paddingHorizontal: space(3),
+		alignItems: 'center',
+		backgroundColor: color.bg,
+	},
+	segmentActive: { backgroundColor: color.text, borderColor: color.text },
+	segmentText: { color: color.text, fontSize: type.small, fontWeight: '600' },
+	segmentTextActive: { color: color.surface },
 	cameraWrap: {
 		height: 340,
 		borderRadius: radius.card,
@@ -333,5 +421,6 @@ const styles = StyleSheet.create({
 	ghostText: { color: color.accent, fontWeight: '600', fontSize: type.body },
 	again: { paddingVertical: space(2) },
 	againText: { color: color.textSoft, fontSize: type.small, letterSpacing: 1, textTransform: 'uppercase' },
+	noticeLink: { color: color.accentDeep, fontSize: type.small, fontWeight: '600' },
 	errorText: { color: color.danger, fontSize: type.body, textAlign: 'center', lineHeight: 22 },
 });

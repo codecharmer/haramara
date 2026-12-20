@@ -229,6 +229,28 @@ link, or look it up in «Barra» and tap «Enviarle un aviso») — the way to t
 notice on one phone first. A pass shows the newer of the last broadcast and
 the last notice sent to that card alone.
 
+**From the counter (plugin 1.6.0).** The POS app's Lealtad tab has an
+«Avisos» side that sends through the same engine (`Loyalty\NoticeRoutes`):
+
+- `GET pos/loyalty/notices` — how many phones a notice would reach now (every
+  pass, or one card with `?token=`), whether whoever is signed in at the
+  counter will be asked for a supervisor, and the last six notices with their
+  counts.
+- `POST pos/loyalty/notice` — `text`, optional `text_en`, optional `token` for
+  one card, `idempotency_key`. Answers the sent notice with its counts.
+
+A scanned card has «Enviarle un aviso», which addresses the notice to that
+card alone. The tablet's account already holds the capability the wp-admin
+panel asks for, but the tablet is shared, so where NIPs are in use (at least
+one person can sign in with one) the sender must be a supervisor: signed in
+as one, or approved by one through the POS's step-up sheet (the authorization
+is bound to the `notice` action). With no NIPs configured there is nobody to
+ask, and the account's capability is the whole check. The send is guarded by
+the idempotency key like a sale: a retry after a timeout answers with the
+notice that went out instead of being refused as a repeated text. wp-admin's
+history shows «POS» under the date of a notice sent this way, with the
+person's name when NIPs are in use.
+
 Delivery is batched. The send request pushes for at most ~5 s; anything left
 goes to WP-Cron (`haramara_loyalty_notice_continue`), which keeps going ~20 s
 per run. Every batch records its cursor, so a run that dies resumes where it

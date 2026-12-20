@@ -96,7 +96,7 @@ final class Loyalty implements Bootable {
 		}
 
 		$url = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.5.0';
+		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.6.0';
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
 		wp_localize_script(
@@ -482,7 +482,12 @@ final class Loyalty implements Bootable {
 			}
 
 			echo '<tr>';
-			echo '<td class="haramara-loyalty__when">' . esc_html( (string) wp_date( 'j M Y, H:i', $entry['time'], Options::timezone() ) ) . '</td>';
+			echo '<td class="haramara-loyalty__when">' . esc_html( (string) wp_date( 'j M Y, H:i', $entry['time'], Options::timezone() ) );
+			if ( '' !== $entry['by'] ) {
+				// Sent at the counter: the POS names itself and, with NIPs, the person.
+				echo '<br><span class="description">' . esc_html( $entry['by'] ) . '</span>';
+			}
+			echo '</td>';
 			echo '<td>' . esc_html( $entry['es'] );
 			if ( '' !== $entry['en'] ) {
 				echo '<br><span class="description" lang="en">EN: ' . esc_html( $entry['en'] ) . '</span>';

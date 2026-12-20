@@ -54,6 +54,27 @@ final class AccessGate implements Bootable {
 	public function boot(): void {
 		add_filter( 'restricted_site_access_is_restricted', array( $this, 'allow_api_namespaces' ), 10, 2 );
 		add_filter( 'allowed_http_origins', array( $this, 'allow_app_origins' ) );
+		add_filter( 'rest_allowed_cors_headers', array( $this, 'allow_app_headers' ) );
+	}
+
+	/**
+	 * Let a browser build of the POS send the operator session header.
+	 *
+	 * Core REST answers a preflight with a fixed list of request headers, and
+	 * `X-Pos-Operator` is not on it — so the web preview worked only until
+	 * someone entered a NIP, after which every call was blocked by the browser.
+	 * Allowing the header grants nothing: its value is a signed session the
+	 * server verifies, and the request still needs the account's credentials.
+	 * The native apps never ask (CORS is a browser rule).
+	 *
+	 * @param string[] $headers Request headers core already allows.
+	 * @return string[]
+	 */
+	public function allow_app_headers( $headers ) {
+		$headers   = (array) $headers;
+		$headers[] = 'X-Pos-Operator';
+
+		return array_values( array_unique( $headers ) );
 	}
 
 	/**
