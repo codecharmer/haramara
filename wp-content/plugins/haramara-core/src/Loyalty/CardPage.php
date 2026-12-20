@@ -136,6 +136,12 @@ final class CardPage implements Bootable {
 		$login  = wp_login_url();
 		$login .= ( str_contains( $login, '?' ) ? '&' : '?' ) . 'redirect_to=';
 
+		// The brand seal the card's face is made of. It belongs to the theme;
+		// without it the script draws plain rings instead.
+		$seal = is_readable( get_theme_file_path( 'assets/images/logo-haramara.webp' ) )
+			? get_theme_file_uri( 'assets/images/logo-haramara.webp' )
+			: '';
+
 		$boot = array(
 			'rest'   => esc_url_raw( rest_url( self::NS . '/' ) ),
 			'ajax'   => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
@@ -144,6 +150,7 @@ final class CardPage implements Bootable {
 			// so a team member lands back on the card they scanned.
 			'login'  => esc_url_raw( $login ),
 			'cookie' => Members::COOKIE,
+			'seal'   => esc_url_raw( $seal ),
 			// Google's own button artwork for this language (see google_button()).
 			'google' => self::google_button( $url, $lang ),
 			'lang'   => $lang,
@@ -212,6 +219,7 @@ final class CardPage implements Bootable {
 			'qrHint'        => 'Muéstralo en barra al pagar.',
 			'stamps'        => 'Sellos',
 			'stampsOf'      => '%1$s de %2$s',
+			'sealsLabel'    => '%1$s de %2$s sellos encendidos',
 			'redeemed'      => 'Recompensas canjeadas',
 			'ready'         => 'Recompensas listas',
 			'readyOne'      => 'Tienes una recompensa lista. Pídela en barra.',
@@ -269,6 +277,7 @@ final class CardPage implements Bootable {
 			'qrHint'        => 'Show it at the bar when you pay.',
 			'stamps'        => 'Stamps',
 			'stampsOf'      => '%1$s of %2$s',
+			'sealsLabel'    => '%1$s of %2$s seals lit',
 			'redeemed'      => 'Rewards redeemed',
 			'ready'         => 'Rewards ready',
 			'readyOne'      => 'You have a reward ready. Ask for it at the bar.',

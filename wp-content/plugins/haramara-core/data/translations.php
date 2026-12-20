@@ -264,9 +264,6 @@ return array(
 	'Lo que pasa este mes en la barra de Haramara, Cuernavaca. Cupos limitados; aparta por WhatsApp.' => 'What is happening this month at the Haramara bar, Cuernavaca. Limited spots; reserve on WhatsApp.',
 	'Lealtad Haramara: tu QR, tus sellos, tus canjes.'     => 'Haramara Loyalty: your QR, your stamps, your redemptions.',
 	'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu tarjeta en un toque.' => 'Haramara Loyalty lives in a QR code: every visit counts and rewards are applied at the bar. Create your card in one tap.',
-	// Pre-web-card description: installs seeded before the card page keep it
-	// in post meta until their pages are re-seeded.
-	'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu cuenta en un minuto.' => 'Haramara Loyalty lives in a QR code: every visit counts and rewards are applied at the bar. Create your account in one minute.',
 	'Dónde está Haramara y cuándo abre.'                   => 'Where Haramara is, and when it opens.',
 	'Haramara: Tulipán 302, esq. Hule, Col. Delicias, Cuernavaca. Miércoles a lunes de 8:00 a 20:00; martes descansamos. WhatsApp 777 136 2228.' => 'Haramara: Tulipán 302, corner of Hule, Col. Delicias, Cuernavaca. Wednesday to Monday, 8:00 to 20:00; on Tuesdays we rest. WhatsApp 777 136 2228.',
 	'Facturación Haramara: genera tu CFDI con el folio del ticket.' => 'Haramara invoicing: generate your CFDI with the ticket folio.',

@@ -5,7 +5,8 @@
  * Prints the document-level SEO surface — description, Open Graph, Twitter Cards,
  * canonical, and robots directives — into `wp_head`. Every value is derived from
  * the queried object at request time and from {@see Options}; nothing about the
- * business is hardcoded here.
+ * business is hardcoded here. A page's description is the one written for it in
+ * the seed ({@see Installer::page_description()}); everything else is derived.
  *
  * The emitter is a good citizen: if a dedicated SEO plugin (Yoast, Rank Math, or
  * SEOPress) is active it bails out entirely so the two never fight over the head
@@ -19,6 +20,7 @@ declare( strict_types=1 );
 namespace Haramara\Core\Seo;
 
 use Haramara\Core\Contracts\Bootable;
+use Haramara\Core\Setup\Installer;
 use Haramara\Core\Setup\Options;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -219,6 +221,14 @@ final class MetaTags implements Bootable {
 		$raw = '';
 
 		if ( $queried_object instanceof \WP_Post ) {
+			// A description written for the page wins, and goes out whole: its
+			// EN pair in data/translations.php is keyed on the exact sentence,
+			// so truncating it would leave /en/ in Spanish.
+			$authored = $this->authored_description( $queried_object );
+			if ( '' !== $authored ) {
+				return $authored;
+			}
+
 			// WooCommerce product short description takes priority.
 			if ( 'product' === $queried_object->post_type && function_exists( 'wc_get_product' ) ) {
 				$product = wc_get_product( $queried_object );
@@ -250,6 +260,27 @@ final class MetaTags implements Bootable {
 		}
 
 		return $this->truncate( $clean, 160 );
+	}
+
+	/**
+	 * The description written for a page, if any.
+	 *
+	 * The seed (data/pages.php) is asked first, by slug, because it ships with
+	 * every deploy; the copy the installer stored on the post is the fallback
+	 * for a page whose slug was changed in wp-admin. Pages only: a product's
+	 * description stays the short description the owner edits in wp-admin.
+	 */
+	private function authored_description( \WP_Post $post ): string {
+		if ( 'page' !== $post->post_type ) {
+			return '';
+		}
+
+		$text = Installer::page_description( (string) $post->post_name );
+		if ( '' === $text ) {
+			$text = (string) get_post_meta( $post->ID, Installer::META_DESC, true );
+		}
+
+		return $this->normalize( $text );
 	}
 
 	/**
