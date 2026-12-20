@@ -11,6 +11,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import type { LoyaltyCard } from '@haramara/api-client';
+import * as Updates from 'expo-updates';
 import { useRef, useState } from 'react';
 import { Linking } from 'react-native';
 
@@ -61,6 +62,30 @@ export function useLoyaltyCard() {
 		staleTime: 30_000,
 	});
 }
+
+/**
+ * The update channel of the one build profile allowed to preview Google
+ * Wallet. Must match `build.google-wallet-preview.channel` in eas.json.
+ */
+const GOOGLE_WALLET_PREVIEW_CHANNEL = 'google-wallet-preview';
+
+/**
+ * The team's way to the Google Wallet button while the server holds it back
+ * from guests (demo mode, before Google's approval): the app's counterpart
+ * of the web card's `?google-wallet=1`. See docs/google-wallet.md.
+ *
+ * A build-time switch, off unless EXPO_PUBLIC_GOOGLE_WALLET_PREVIEW is "1"
+ * when the bundle is made — and even then honoured in only two places: a
+ * development session (the bundle is served from a developer's own machine)
+ * and a binary built on the `google-wallet-preview` profile, recognised by
+ * its update channel. The channel belongs to the binary, not to the bundle,
+ * so a store build ignores the variable wherever it comes from: its own
+ * profile, a hosted variable, a stray .env, or an update published with it
+ * set. Anything else — no channel, any other channel — is off.
+ */
+export const GOOGLE_WALLET_PREVIEW =
+	process.env.EXPO_PUBLIC_GOOGLE_WALLET_PREVIEW === '1' &&
+	(__DEV__ || Updates.channel === GOOGLE_WALLET_PREVIEW_CHANNEL);
 
 /** Google's own save address: the only kind of link this app hands the phone. */
 const GOOGLE_SAVE_URL = 'https://pay.google.com/gp/v/save/';

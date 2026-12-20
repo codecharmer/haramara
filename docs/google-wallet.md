@@ -150,6 +150,11 @@ test account added in the Google Wallet console):
    "[TEST ONLY]" — that is Google's label, and it goes away with step 8.
 2. Stamp the card (scan its QR with a team phone, or wp-admin → Lealtad →
    Barra) and watch the count change in Google Wallet.
+3. The customer app: install the team's preview build on the same phone (see
+   [The customer app before approval](#the-customer-app-before-approval--the-teams-preview-build)),
+   open **Lealtad**, tap the Google badge under the QR and save the pass. This
+   is the first time that button meets a real phone, so also look at how the
+   badge is drawn and whether the tap lands in Google Wallet or in the browser.
 
 Because none of this could be tried beforehand, look at these on that first
 pass and report anything off:
@@ -205,11 +210,67 @@ button on their card.
 | Pass title | Carries "[TEST ONLY]" | Clean |
 | Button on `/lealtad` for guests | Hidden (`HARAMARA_GOOGLE_WALLET_DEMO`) | Shown on Android |
 | Button for the team | `/lealtad/?google-wallet=1` on Android | Same as guests |
-| Button in the customer app | Hidden, for the team too | Shown on Android |
+| Button in the customer app, for guests | Hidden | Shown on Android |
+| Button in the customer app, for the team | Only in the preview build (below) | Same as guests |
 | Stamps updating saved passes | Yes | Yes |
 
 Android guests lose nothing while this is pending: the web card is the card,
 and it works without any wallet.
+
+## The customer app before approval — the team's preview build
+
+The app shows its Google badge only when `/app/config` reports
+`"google_wallet": true`, and in demo mode that stays false. For the team there
+is one build of the app that shows the badge regardless — the app's
+counterpart of `?google-wallet=1`:
+
+```bash
+cd apps/customer
+eas build --profile google-wallet-preview --platform android
+```
+
+EAS answers with a link (and a QR code) to an `.apk`. Open the link on the
+Android phone from step 7 and install it, then open **Lealtad**: the badge is
+under the QR. If that phone already has Haramara installed from Google Play,
+Android may refuse to install this copy over it, because the two are signed
+differently; remove the Play copy first, and expect the phone to start a new
+card (the card lives on the device).
+
+The profile (`build.google-wallet-preview` in `apps/customer/eas.json`) is the
+`preview` profile — internal distribution, an `.apk` — plus two things: the
+variable `EXPO_PUBLIC_GOOGLE_WALLET_PREVIEW=1`, and an update channel of its
+own, `google-wallet-preview`.
+
+**Guests never get such a build.** Three things keep it that way:
+
+- **The app ignores the variable outside this one build.** It is honoured only
+  in a binary whose update channel is `google-wallet-preview`
+  (`GOOGLE_WALLET_PREVIEW` in `apps/customer/src/lib/loyalty.tsx`). A build's
+  channel is fixed when the binary is made, and the `production` profile's is
+  `production`. So a store build shows no badge even if the variable reached
+  it by mistake: set in its profile, saved as a hosted EAS variable, left in a
+  `.env` file, or carried by an update published with `eas update`.
+- **It is not a store build.** The profile produces an `.apk` that reaches a
+  phone only through the link EAS gives whoever ran the build. Store releases
+  are made from the `production` profile, which does not set the variable.
+- **Nothing else sets it.** No `.env` file is committed, and no other profile
+  has it. Off is the default: a build that never heard of the variable behaves
+  exactly as before.
+
+What the switch does not do: it does not make a pass saveable. In demo mode
+only the Issuer account's own users and its test accounts can save one,
+whatever build they hold. It does nothing on an iPhone. And with the server's
+constants missing the badge still shows, but a tap ends in the app's "No
+pudimos preparar tu pase" line.
+
+For development the same switch works from a developer's own machine —
+`EXPO_PUBLIC_GOOGLE_WALLET_PREVIEW=1 npx expo start` — a development session
+being the only other place it is honoured.
+
+The channel name is written twice, in `eas.json` and in `loyalty.tsx`; if one
+changes without the other the preview build simply shows no badge. Once Google
+approves and `HARAMARA_GOOGLE_WALLET_DEMO` is removed (step 9), every build
+shows the badge and this one has no further use.
 
 ## How it behaves
 
@@ -224,9 +285,10 @@ and it works without any wallet.
   `apps/customer/assets/wallet/google/`). The badge follows the phone's
   language — Google's English artwork on a phone set to English, the Latin
   American Spanish one otherwise — and the line under it stays in the app's
-  Spanish. It reads the flag only: **while `HARAMARA_GOOGLE_WALLET_DEMO` is
-  set the app shows no button**, and it has no team preview like the web
-  card's `?google-wallet=1`. On iPhone the app is unchanged.
+  Spanish. **While `HARAMARA_GOOGLE_WALLET_DEMO` is set the app shows guests
+  no button**; the team's way in is a separate preview build, not a link (see
+  [The customer app before approval](#the-customer-app-before-approval--the-teams-preview-build)).
+  On iPhone the app is unchanged.
 - **The button is Google's.** `assets/wallet/google/add-to-google-wallet-es-419.svg`
   and `…-en-US.svg` are Google's files, byte for byte, from
   https://developers.google.com/wallet/retail/loyalty-cards/resources/brand-guidelines
@@ -312,15 +374,26 @@ that is not Google's refused, a server that never answers given up on after
 30 s) against a stand-in for the API in the app's web preview, and both badge
 files in an Android export of the bundle, byte for byte Google's. **It has
 not run on an Android phone**, so how the badge draws there and what Android
-does with the save link are still to be seen on the first build that has the
-flag on.
+does with the save link are still to be seen on the first build that shows
+it — the team's preview build, in step 7.
+
+The preview switch was checked where it lives, in the bundle. An Android
+export made without the variable compiles it to a constant `false`: nothing is
+left in a normal build to switch on. One made with it reduces to a single
+comparison of the binary's update channel with `google-wallet-preview`. Run
+for real in the app's web preview with the server's flag off: a development
+session with the variable set shows the badge, and a release bundle made with
+the variable but without that channel does not. EAS resolves the profile as
+written (internal distribution, `.apk`, its own channel, the one variable) and
+the `production` profile as before. One thing seen on the way: on the same
+machine the bundler's cache carried the "on" value into a later export made
+without the variable — which is why the app does not trust the variable
+alone. **No build was made on the `google-wallet-preview` profile**, so the
+one case that needs a real binary — the badge appearing in that build — has
+not been seen.
 
 ## Follow-ups (not built)
 
-- **A team preview in the customer app.** In demo mode the web card has
-  `?google-wallet=1`; the app has nothing like it, so its button cannot be
-  tried against Google until `HARAMARA_GOOGLE_WALLET_DEMO` is removed (or with
-  a development build pointed at a server where the flag is on).
 - **A notification on each stamp.** Google supports it
   (`notifyPreference: NOTIFY_ON_UPDATE` on the update; it applies to
   `loyaltyPoints.balance`), capped at three per pass per day. Left out so both

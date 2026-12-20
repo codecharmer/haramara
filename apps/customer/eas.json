@@ -13,6 +13,16 @@
       "distribution": "internal",
       "channel": "preview"
     },
+    "google-wallet-preview": {
+      "extends": "preview",
+      "channel": "google-wallet-preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_WALLET_PREVIEW": "1"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"
