@@ -714,10 +714,9 @@ p.has-md-font-size {
 	outline: none;
 }
 
-.hm-tarjeta p,
-.hm-tarjeta figure,
-.hm-tarjeta dl,
-.hm-tarjeta ol {
+/* A baseline, not an override: `:where()` keeps it as light as one class,
+   so each part's own spacing below still applies. */
+.hm-tarjeta :where(p, figure, dl, ol) {
 	margin: 0;
 }
 
