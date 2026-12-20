@@ -307,6 +307,18 @@ shows the badge and this one has no further use.
   every endpoint accepts both.
 - **Updates are silent.** A stamp rewrites the pass; no lock-screen
   notification is requested — the same as the Apple pass.
+- **Notices notify.** A notice sent from wp-admin → Lealtad → Avisos
+  (`Loyalty\Notices`, plugin 1.5.0) is added to each saved pass with
+  `loyaltyobject.addmessage` as a `TEXT_AND_NOTIFY` message: text on the
+  pass's details screen and an Android notification, in Spanish with the
+  English pair when the owner writes one. Google allows three notifying
+  messages per pass in 24 hours and refuses the fourth; a refused one still
+  reaches the pass, silently, at the next stamp, because the object itself
+  carries the notice in force as a plain `TEXT` message. It has to: every
+  stamp REPLACES the object, and a replace without it would take the notice
+  off the pass. While the integration has no credentials none of this makes a
+  call. See [docs/apple-wallet.md](apple-wallet.md#phase-3-plugin-150-avisos)
+  for how notices work overall.
 - **A stamp never waits on Google.** The update runs after the bar's screen
   has its answer. If Google is down the stamp still counts; the pass catches
   up on the next stamp or the next tap on the button.
@@ -368,6 +380,15 @@ the way the create-or-update logic expects; how the pass actually looks; how
 fast an update reaches the phone; whether Android hands the link to the Google
 Wallet app or opens it in the browser.
 
+The notice path (1.5.0) was checked the same way and no further: against the
+stand-in, a broadcast and a one-card notice each made one `addMessage` call
+per saved pass with the shape in Google's reference (`{"message": {id, header,
+body, localizedBody, messageType}}`), a new pass was created already carrying
+the notice in force, and a stamp afterwards left exactly that notice on the
+object as `TEXT`. **Not verified:** that Google accepts the message, that the
+phone is notified, what Google answers past the three-a-day limit, and that a
+`TEXT` copy of a message already announced is not announced again.
+
 The customer app's button was checked the same way, and no further: its
 states (one request however many taps, the wait, the failure line, a link
 that is not Google's refused, a server that never answers given up on after
@@ -398,5 +419,6 @@ not been seen.
   (`notifyPreference: NOTIFY_ON_UPDATE` on the update; it applies to
   `loyaltyPoints.balance`), capped at three per pass per day. Left out so both
   wallets behave alike and a busy day cannot trip the cap.
-- **Broadcast notices** (the sibling Pan y Miel sends them to saved passes with
-  `addMessage`) — Haramara has no notices feature.
+- **Notices past Google's limit.** A fourth notifying message in 24 hours is
+  refused; today it is counted as failed and shows up at the next stamp. If
+  the owner sends that often, retry it as `TEXT` at once.

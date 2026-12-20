@@ -611,6 +611,104 @@
 	color: var(--pf-clay-deep);
 }
 
+/* The panel is the landing point after sending: keep its title clear of the
+   admin bar, and the result line inside it. */
+#hm-avisos {
+	scroll-margin-top: 48px;
+}
+
+.haramara-loyalty .haramara-loyalty__flash {
+	margin: 0 0 1em;
+}
+
+.haramara-loyalty__notice {
+	max-width: 46em;
+	margin: 1em 0 1.75em;
+}
+
+.haramara-loyalty__field {
+	min-width: 0;
+	margin: 0 0 1.1em;
+	padding: 0;
+	border: 0;
+}
+
+.haramara-loyalty__field > label,
+.haramara-loyalty__field > legend {
+	display: block;
+	margin: 0 0 0.35em;
+	padding: 0;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-loyalty__field textarea {
+	display: block;
+	width: 100%;
+}
+
+.haramara-loyalty__field .description {
+	margin: 0.35em 0 0;
+}
+
+.haramara-loyalty__field > .haramara-loyalty__choice {
+	margin: 0 0 0.35em;
+	font-weight: 400;
+	color: inherit;
+}
+
+.haramara-loyalty__one[hidden] {
+	display: none;
+}
+
+.haramara-loyalty__one {
+	margin: 0.5em 0 0 1.75em;
+}
+
+.haramara-loyalty__one .regular-text {
+	width: 100%;
+	max-width: 30em;
+}
+
+.haramara-loyalty__send {
+	margin: 0;
+}
+
+.haramara-loyalty__subtitle {
+	margin: 0 0 0.6em;
+	font-size: 13px;
+	color: var(--pf-crust);
+}
+
+/* Seven columns on a phone: the table scrolls inside its panel. A grid item
+   is as wide as its widest content unless told it may shrink. */
+.haramara-loyalty .haramara-grid > * {
+	min-width: 0;
+}
+
+.haramara-loyalty__history {
+	display: block;
+	overflow-x: auto;
+}
+
+.haramara-loyalty__history th,
+.haramara-loyalty__history td {
+	vertical-align: top;
+}
+
+.haramara-loyalty__history td:nth-child(2) {
+	min-width: 16em;
+}
+
+.haramara-loyalty__when {
+	white-space: nowrap;
+}
+
+.haramara-loyalty__history + .description {
+	max-width: 62em;
+	margin: 0.6em 0 0;
+}
+
 .haramara-loyalty__poster {
 	display: flex;
 	flex-wrap: wrap;

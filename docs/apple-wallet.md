@@ -200,3 +200,81 @@ made a device "miss" an update until the cache was busted. And don't expect
 304s through the proxy: NGINX strips `If-Modified-Since` on its cache path,
 so PHP re-serves full 200s; the conditional path still works on
 direct/unproxied setups and costs nothing.
+
+## Phase 3 (plugin 1.5.0): avisos
+
+The owner can send a short notice to the passes in guests' wallets from
+wp-admin → **Haramara → Lealtad → Avisos** (`Loyalty\Notices`). No new
+configuration: it rides the Phase 2 web service and the same certificate.
+
+How it reaches an iPhone:
+
+1. The back of the pass has one field, **Aviso** (`key: notice`), the only
+   field with a `changeMessage` (`%@`, so the notification is exactly the
+   notice). Until the first notice it reads "Aquí llegan los avisos de
+   Haramara."
+2. Sending stores the text, then pushes every registered device over APNs —
+   the same empty push a stamp sends (`WalletWebService::push_batch()` /
+   `push_serial()`).
+3. The phone asks the web service what changed. A notice counts as a change:
+   `WalletWebService::last_updated()` is the newer of the card's own last
+   stamp and the notice its pass carries, and that one number is the
+   `lastUpdated` tag, what `passesUpdatedSince` is compared with, and the
+   pass's `Last-Modified`.
+4. The phone downloads the pass again; iOS sees the Aviso value changed and
+   shows it on the lock screen.
+
+Two ways to send: **to every pass**, or **to one card** (paste its code or
+link, or look it up in «Barra» and tap «Enviarle un aviso») — the way to try a
+notice on one phone first. A pass shows the newer of the last broadcast and
+the last notice sent to that card alone.
+
+Delivery is batched. The send request pushes for at most ~5 s; anything left
+goes to WP-Cron (`haramara_loyalty_notice_continue`), which keeps going ~20 s
+per run. Every batch records its cursor, so a run that dies resumes where it
+stopped; opening the Lealtad screen re-queues a delivery whose cron event was
+lost. Three transport failures in a row stop a batch (APNs unreachable) rather
+than spending a timeout per phone.
+
+What the screen's numbers mean:
+
+- **Teléfonos avisados** — devices APNs accepted the push for (HTTP 200), of
+  those registered when the notice was sent. A device APNs reports gone (410)
+  is counted as failed and its registration removed.
+- **Pases actualizados** — cards whose phone has downloaded the pass since the
+  notice (`_haramara_wallet_fetched`, written by the web service). This is
+  the proof the notice arrived. A pass that updated on a phone that showed
+  nothing means notifications are off for that pass on that phone.
+
+Things to know:
+
+- **Only passes in Wallet get notices.** A guest who only has the web card in
+  the browser cannot be reached (an iPhone accepts website notifications only
+  for a site added to the Home Screen).
+- **The same text twice is refused.** iOS notifies when the field's value
+  changes; an identical notice would arrive in silence.
+- **Passes already installed need nothing.** A pass that updates itself
+  (added since 1.2.0) downloads the whole pass on its next update, so it gets
+  the Aviso field then — by a notice or by a stamp. Apple's documentation does
+  not say whether iOS alerts when a field appears for the first time (as
+  opposed to changing), so the first notice on a pass that has not updated
+  since this shipped may arrive without an alert. To be sure, refresh the pass
+  first (in Wallet: the card → ⋯ → Pass Details → pull down) or send a second
+  notice.
+- **On the phone**, the switch is per pass: Wallet → the card → ⋯ → Pass
+  Details → **Allow Notifications** (and **Automatic Updates**). Focus modes
+  and the system-wide Wallet notification setting also apply.
+- **Do not fire several in a row while testing.** Developers report that iOS
+  slows down a pass that is pushed many times in a short while (Apple does not
+  document a limit).
+- The pass is in Spanish, so the notice is sent in Spanish.
+- `haramara_wallet_pre_push` (filter) answers a push without sending it —
+  for a local copy or staging, where no real phone should be nudged.
+
+Checked locally (WordPress Playground, a throwaway signing identity, the
+filter above standing in for APNs): storing; the field and its changeMessage
+in the signed pass; 204/304 before a notice and 200 with the new pass after;
+one-card sends touching only that card; 152 fake devices across the inline
+batch and real WP-Cron, each pushed once; a dead request resumed; 410 pruning;
+an unreachable push service. **Not checked: a real iPhone and real APNs** — the
+lock-screen alert itself is first seen on the owner's phone.
