@@ -1,5 +1,12 @@
 import { HttpConfig, request } from './http';
-import type { AppConfig, AppOrder, LoyaltyCard, PickupDate, PickupSlotAvailability } from './types';
+import type {
+	AppConfig,
+	AppOrder,
+	GoogleWalletLink,
+	LoyaltyCard,
+	PickupDate,
+	PickupSlotAvailability,
+} from './types';
 
 const NS = '/wp-json/haramara/v1';
 
@@ -59,5 +66,17 @@ export class AppApi {
 	 */
 	walletPassUrl(token: string): string {
 		return `${this.cfg.baseUrl}${NS}/app/loyalty/wallet-pass?token=${encodeURIComponent(token)}`;
+	}
+
+	/**
+	 * The "Add to Google Wallet" link for a card token. The server creates the
+	 * pass at Google on the way, so this is a request, not a URL builder; open
+	 * the returned `save_url`. Answers 503 while `config.google_wallet` is false.
+	 */
+	loyaltyGoogleWalletLink(token: string): Promise<GoogleWalletLink> {
+		return request<GoogleWalletLink>(
+			this.cfg,
+			`${NS}/app/loyalty/google-wallet?token=${encodeURIComponent(token)}`,
+		);
 	}
 }

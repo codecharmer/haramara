@@ -9,7 +9,8 @@
  *    path needs none of this — scanning the guest's QR with any phone camera
  *    opens the card page with the same controls, and the POS has its own
  *    Lealtad tab — but this screen is the fallback that always works.
- *  - Estado: the reward rule in force and whether Apple Wallet is live.
+ *  - Estado: the reward rule in force and whether Apple Wallet and Google
+ *    Wallet are live.
  *  - Volante: the QR flyer for the bar, as a print-ready page of its own.
  *
  * @package Haramara\Core
@@ -20,6 +21,7 @@ declare( strict_types=1 );
 namespace Haramara\Core\Admin;
 
 use Haramara\Core\Contracts\Bootable;
+use Haramara\Core\Loyalty\GoogleWallet;
 use Haramara\Core\Loyalty\Members;
 use Haramara\Core\Loyalty\WalletPass;
 use Haramara\Core\Loyalty\WalletWebService;
@@ -76,7 +78,7 @@ final class Loyalty implements Bootable {
 		}
 
 		$url = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.3.0';
+		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.4.0';
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
 		wp_localize_script(
@@ -125,6 +127,17 @@ final class Loyalty implements Bootable {
 		$wallet     = WalletPass::config();
 		$wallet_on  = ! is_wp_error( $wallet );
 		$devices    = $wallet_on ? WalletWebService::device_count() : 0;
+		$google     = GoogleWallet::config();
+		$google_on  = ! is_wp_error( $google );
+		$gpasses    = $google_on ? GoogleWallet::object_count() : 0;
+		$google_err = $google_on ? GoogleWallet::last_error() : null;
+		if ( ! $google_on ) {
+			$google_badge = __( 'Pendiente de credenciales', 'haramara-core' );
+		} elseif ( GoogleWallet::demo() ) {
+			$google_badge = __( 'En pruebas', 'haramara-core' );
+		} else {
+			$google_badge = __( 'Activo', 'haramara-core' );
+		}
 		$now        = new \DateTimeImmutable( 'now', Options::timezone() );
 		$today      = $now->setTime( 0, 0 )->format( 'Y-m-d H:i:s' );
 		$month      = $now->modify( '-30 days' )->format( 'Y-m-d H:i:s' );
@@ -146,6 +159,7 @@ final class Loyalty implements Bootable {
 				$this->stat_card( (string) $this->count_actions( 'stamp', $month ), __( 'Sellos (30 días)', 'haramara-core' ), 'dashicons-chart-bar' );
 				$this->stat_card( (string) $this->count_actions( 'redeem', $month ), __( 'Canjes (30 días)', 'haramara-core' ), 'dashicons-awards' );
 				$this->stat_card( (string) $devices, __( 'Pases en Apple Wallet', 'haramara-core' ), 'dashicons-smartphone' );
+				$this->stat_card( (string) $gpasses, __( 'Pases en Google Wallet', 'haramara-core' ), 'dashicons-smartphone' );
 				?>
 			</div>
 
@@ -183,12 +197,38 @@ final class Loyalty implements Bootable {
 							<span><?php esc_html_e( 'Apple Wallet', 'haramara-core' ); ?></span>
 							<span class="haramara-badge"><?php echo esc_html( $wallet_on ? __( 'Activo', 'haramara-core' ) : __( 'Pendiente de certificado', 'haramara-core' ) ); ?></span>
 						</li>
+						<li>
+							<span><?php esc_html_e( 'Google Wallet', 'haramara-core' ); ?></span>
+							<span class="haramara-badge"><?php echo esc_html( $google_badge ); ?></span>
+						</li>
 					</ul>
 					<?php if ( 0 === $rules['goal'] ) : ?>
 						<p class="description"><?php esc_html_e( 'Mientras no haya regla, la tarjeta solo cuenta sellos y no promete nada.', 'haramara-core' ); ?></p>
 					<?php endif; ?>
 					<?php if ( is_wp_error( $wallet ) ) : ?>
 						<p class="description"><?php echo esc_html( $wallet->get_error_message() . ' (' . $wallet->get_error_code() . ')' ); ?></p>
+					<?php endif; ?>
+					<?php if ( is_wp_error( $google ) ) : ?>
+						<p class="description"><?php echo esc_html( $google->get_error_message() . ' (' . $google->get_error_code() . ')' ); ?></p>
+					<?php elseif ( GoogleWallet::demo() ) : ?>
+						<p class="description">
+							<?php esc_html_e( 'Google Wallet está en pruebas: los clientes no ven el botón. Para probarlo, abre en un teléfono Android:', 'haramara-core' ); ?>
+							<code><?php echo esc_html( add_query_arg( 'google-wallet', '1', $page_url ) ); ?></code>
+						</p>
+					<?php endif; ?>
+					<?php if ( null !== $google_err ) : ?>
+						<p class="description">
+							<?php
+							echo esc_html(
+								sprintf(
+									/* translators: 1: date and time, 2: what Google answered. */
+									__( 'Último error de Google Wallet (%1$s): %2$s', 'haramara-core' ),
+									wp_date( 'j M Y, H:i', $google_err['time'], Options::timezone() ),
+									$google_err['message']
+								)
+							);
+							?>
+						</p>
 					<?php endif; ?>
 					<p>
 						<a class="button" href="<?php echo esc_url( $rules_url ); ?>"><?php esc_html_e( 'Definir la regla', 'haramara-core' ); ?></a>

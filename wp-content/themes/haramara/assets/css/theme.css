@@ -948,6 +948,35 @@ p.has-md-font-size {
 	max-width: 46ch;
 }
 
+/* Google's "Add to Google Wallet" badge: a guest's object in the room. The
+   artwork is Google's and is used exactly as supplied (its brand guidelines
+   forbid recolouring, squaring or re-padding it), so the Square Corner Rule
+   does not reach inside it. Only the box around it is ours: the artwork's own
+   55px height (48 is Google's floor), its ratio kept, and Google's 8px of
+   clear space — the 12px to the hint below and the action stack's gap
+   everywhere else. */
+.hm-tarjeta__gwallet {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	line-height: 0;
+	cursor: pointer;
+}
+
+.hm-tarjeta__gwallet img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+.hm-tarjeta__gwallet + .hm-tarjeta__hint {
+	margin-top: var(--wp--preset--spacing--xs);
+}
+
 /* The team's way in, under a guest's choice: present, never competing. */
 .hm-tarjeta__equipo {
 	margin-top: var(--wp--preset--spacing--md);

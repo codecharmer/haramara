@@ -18,8 +18,9 @@
  *    card. Asked for over AJAX — never inlined — so it works even when the
  *    page itself came from the cache.
  *
- * The facts that can change without a deploy (Wallet configured?, the reward
- * rule) come from `GET /app/config` (Rest\AppRoutes), not from the page.
+ * The facts that can change without a deploy (Apple / Google Wallet
+ * configured?, the reward rule) come from `GET /app/config` (Rest\AppRoutes),
+ * not from the page.
  *
  * Presentation is the theme's (assets/css/theme.css, `.hm-tarjeta`); this
  * plugin ships markup hooks and behaviour only.
@@ -113,7 +114,7 @@ final class CardPage implements Bootable {
 		}
 
 		$url  = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.3.1';
+		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.4.0';
 		$file = dirname( __DIR__, 2 ) . '/assets/js/loyalty.js';
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_readable( $file ) ) {
 			$ver = (string) filemtime( $file );
@@ -150,6 +151,8 @@ final class CardPage implements Bootable {
 			'login'  => esc_url_raw( $login ),
 			'cookie' => Members::COOKIE,
 			'seal'   => esc_url_raw( $seal ),
+			// Google's own button artwork for this language (see google_button()).
+			'google' => self::google_button( $url, $lang ),
 			'lang'   => $lang,
 			'pages'  => array(
 				'es' => esc_url_raw( Members::page_url( 'es' ) ),
@@ -159,6 +162,39 @@ final class CardPage implements Bootable {
 		);
 
 		wp_add_inline_script( self::HANDLE, 'window.hmLoyalty = ' . wp_json_encode( $boot ) . ';', 'before' );
+	}
+
+	/**
+	 * Google's official "Add to Google Wallet" button for a language, or null
+	 * when the artwork is missing — the card then shows no button at all.
+	 *
+	 * Google's brand guidelines allow only its own artwork, in its own
+	 * translation: no redrawn, recoloured or re-worded button. The files in
+	 * `assets/wallet/google/` are Google's, byte for byte (the condensed
+	 * badge: the one-line button is wider than a phone at its minimum height).
+	 * https://developers.google.com/wallet/retail/loyalty-cards/resources/brand-guidelines
+	 *
+	 * @param string $plugin_url Plugin base URL.
+	 * @param string $lang       'es' or 'en'.
+	 * @return array{src:string,width:int,height:int}|null
+	 */
+	private static function google_button( string $plugin_url, string $lang ): ?array {
+		// Spanish (Latin America) and English (United States), at the
+		// artwork's own size.
+		$button = 'en' === $lang
+			? array( 'add-to-google-wallet-en-US.svg', 199 )
+			: array( 'add-to-google-wallet-es-419.svg', 239 );
+
+		$relative = 'assets/wallet/google/' . $button[0];
+		if ( ! is_readable( trailingslashit( dirname( __DIR__, 2 ) ) . $relative ) ) {
+			return null;
+		}
+
+		return array(
+			'src'    => esc_url_raw( $plugin_url . $relative ),
+			'width'  => $button[1],
+			'height' => 55,
+		);
 	}
 
 	/**
@@ -192,6 +228,12 @@ final class CardPage implements Bootable {
 			'stamped'       => 'Sello registrado. Gracias por venir.',
 			'wallet'        => 'Agregar a Apple Wallet',
 			'walletHint'    => 'En Wallet la tarjeta se actualiza sola con cada sello.',
+			// Read aloud in place of Google's artwork, so it says what the
+			// artwork says: its Latin American button names the product
+			// "Billetera de Google". The lines around it do not name it at all.
+			'gwallet'       => 'Agregar a la Billetera de Google',
+			'gwalletHint'   => 'Ahí la tarjeta se actualiza sola con cada sello.',
+			'gwalletError'  => 'No pudimos preparar tu pase. Inténtalo de nuevo en un momento.',
 			'save'          => 'Guardar el enlace de mi tarjeta',
 			'saveHint'      => 'Por si cambias de teléfono: abrirlo recupera tu tarjeta.',
 			'copied'        => 'Enlace copiado.',
@@ -244,6 +286,9 @@ final class CardPage implements Bootable {
 			'stamped'       => 'Stamp added. Thank you for coming.',
 			'wallet'        => 'Add to Apple Wallet',
 			'walletHint'    => 'In Wallet the card updates itself with every stamp.',
+			'gwallet'       => 'Add to Google Wallet',
+			'gwalletHint'   => 'In Google Wallet the card updates itself with every stamp.',
+			'gwalletError'  => 'We could not get your pass ready. Please try again in a moment.',
 			'save'          => 'Save my card link',
 			'saveHint'      => 'In case you change phones: opening it brings your card back.',
 			'copied'        => 'Link copied.',
