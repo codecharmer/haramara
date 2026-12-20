@@ -6,6 +6,7 @@ import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 
+import { GoogleWalletAction } from '../../components/google-wallet-action';
 import { appApi } from '../../lib/api';
 import { useLoyaltyCard } from '../../lib/loyalty';
 import { color, font, radius, space, type } from '../../lib/theme';
@@ -25,6 +26,9 @@ export default function LoyaltyScreen() {
 
 	const config = useQuery({ queryKey: ['config'], queryFn: () => appApi.config() });
 	const walletAvailable = Platform.OS === 'ios' && config.data?.wallet_pass === true;
+	// Android's wallet, and only once the server says it can issue passes
+	// (false until the owner completes docs/google-wallet.md, and in demo mode).
+	const googleWalletAvailable = Platform.OS === 'android' && config.data?.google_wallet === true;
 
 	return (
 		<ScrollView
@@ -73,6 +77,8 @@ export default function LoyaltyScreen() {
 							<Text style={styles.walletText}>Agregar a Apple Wallet</Text>
 						</Pressable>
 					) : null}
+
+					{googleWalletAvailable ? <GoogleWalletAction token={card.token} /> : null}
 
 					<View style={styles.counters}>
 						<View style={styles.counter}>
