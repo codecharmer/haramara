@@ -12,7 +12,7 @@
  * Three modes:
  *   1. No card yet → one line + "Crear mi tarjeta" (never auto-created, so
  *                    crawlers and passers-by do not mint cards).
- *   2. Card        → QR, counters, Apple Wallet, save link.
+ *   2. Card        → the seals, QR, Apple Wallet, save link.
  *   3. Barra       → a team member opened a scanned card URL
  *                    (`#card=<token>`): stamp / redeem controls for THAT card.
  *                    Their own stored card is never touched.
@@ -20,8 +20,10 @@
  * A non-staff visitor opening `#card=<token>` is asked before that card
  * replaces theirs — that is the "saved link" recovery path.
  *
- * Markup follows the theme's grammar (DESIGN.md): counters are carta rows
- * with dotted leaders, structure is hairlines, nothing is boxed.
+ * Markup follows the theme's grammar (DESIGN.md): the card's face is a track
+ * of brand seals, one lit per visit; what must be read as a figure (the bar's
+ * counts, the owner's reward) is a carta row with a dotted leader; structure
+ * is hairlines, nothing is boxed.
  *
  * @package Haramara\Core
  */
@@ -40,12 +42,25 @@
 
 	var KEY_TOKEN = 'hmCard';
 	var KEY_DEVICE = 'hmDevice';
+	// `memberKey:stamps` as last drawn here, so seals earned while the page
+	// was closed (a Wallet pass was scanned instead) still light on return.
+	var KEY_SEEN = 'hmSeen';
 	var COOKIE = boot.cookie || 'hm_card';
 	var TOKEN_RE = /([a-z0-9]{8,64}\.[a-f0-9]{64})/;
 	var HASH_RE = /[#&]card=/;
 
-	/** Poll the card while it is on screen, so a stamp shows up by itself. */
-	var POLL_MS = 8000;
+	/** Seals on the card's face while the house has announced no goal. */
+	var TRACK = 10;
+
+	/**
+	 * Poll the card while it is on screen, so a seal lights by itself while
+	 * the guest is still holding the phone up at the bar: briskly for the
+	 * minute and a half in which that usually happens, then at a walk. Each
+	 * check is a full request to the server, so the pace is deliberate.
+	 */
+	var POLL_FAST_MS = 4000;
+	var POLL_FAST_FOR_MS = 90 * 1000;
+	var POLL_SLOW_MS = 10000;
 	var POLL_FOR_MS = 5 * 60 * 1000;
 
 	var state = {
@@ -59,6 +74,7 @@
 		qr: null,
 		qrFor: '',
 		pollUntil: 0,
+		pollFastUntil: 0,
 		pollTimer: 0,
 		// Settles (never rejects) once /app/config has been read.
 		ready: Promise.resolve(),
@@ -256,48 +272,87 @@
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * The counters, used by the guest's card and the barra view. `forStaff`
-	 * swaps the "ask for it at the bar" line for a plain count; `lit` is how
-	 * many stamps the previous drawing showed, so a new one can light up.
+	 * How the seals read for a card: `size` seals on the face, `on` of them
+	 * lit. With a goal the face counts toward the next reward; without one it
+	 * is a card of ten that starts over, and promises nothing.
+	 */
+	function track( card ) {
+		var goal = int( card.goal );
+		var size = goal > 0 ? goal : TRACK;
+		var count = goal > 0 ? int( card.balance ) : int( card.stamps );
+		// A card that just lit its last seal reads full, not empty.
+		var on = count % size;
+		if ( 0 === on && count > 0 ) {
+			on = size;
+		}
+		return { size: size, on: on };
+	}
+
+	/**
+	 * The card's face: one brand seal per visit. `lit` is how many stamps the
+	 * previous drawing showed (-1 = unknown), so the ones earned since can
+	 * light up, one after another.
+	 */
+	function seals( card, lit ) {
+		var face = track( card );
+		var fresh = lit >= 0 ? Math.min( face.on, Math.max( 0, int( card.stamps ) - lit ) ) : 0;
+		var first = face.on - fresh;
+		var marks = [];
+
+		for ( var i = 0; i < face.size; i++ ) {
+			var on = i < face.on;
+			var isNew = on && i >= first;
+			marks.push(
+				el(
+					'li',
+					{
+						class: 'hm-tarjeta__sello' + ( on ? ' is-on' : '' ) + ( isNew ? ' is-new' : '' ),
+						style: isNew ? '--hm-turno:' + ( i - first ) : null,
+					},
+					[ boot.seal ? el( 'img', { src: boot.seal, alt: '', width: '120', height: '120', decoding: 'async' } ) : null ]
+				)
+			);
+		}
+
+		// One image to assistive tech: the count is its name.
+		return el( 'ol', { class: 'hm-tarjeta__sellos', role: 'img', 'aria-label': fmt( t.sealsLabel, face.on, face.size ) }, marks );
+	}
+
+	/** The stamp count this device last drew for a card, or -1. */
+	function seenStamps( card ) {
+		var parts = store.get( KEY_SEEN ).split( ':' );
+		return 2 === parts.length && parts[ 0 ] === String( card.memberKey ) ? int( parts[ 1 ] ) : -1;
+	}
+
+	/**
+	 * The seals and what goes with them, used by the guest's card and the
+	 * barra view. The guest reads the seals; the bar also gets the exact
+	 * counts, because it is the one deciding whether a reward is due.
 	 */
 	function counters( card, forStaff, lit ) {
 		var goal = int( card.goal );
-		var balance = int( card.balance );
 		var available = int( card.available );
-		var stamps = int( card.stamps );
-		var isNew = lit >= 0 && stamps > lit;
 		var rows = [];
-		var nodes = [];
 
-		if ( goal > 0 ) {
-			// A card that just completed the goal reads full, not empty.
-			var toward = balance % goal;
-			if ( 0 === toward && balance > 0 ) {
-				toward = goal;
+		if ( forStaff ) {
+			var face = track( card );
+			rows.push( row( t.stamps, goal > 0 ? fmt( t.stampsOf, face.on, face.size ) : String( int( card.stamps ) ) ) );
+			if ( goal > 0 ) {
+				rows.push( row( t.ready, String( available ), available > 0 ? 'lista' : '' ) );
 			}
-			var marks = [];
-			for ( var i = 0; i < goal; i++ ) {
-				var on = i < toward;
-				marks.push( el( 'li', { class: ( on ? 'is-on' : '' ) + ( on && isNew && i === toward - 1 ? ' is-new' : '' ) || null } ) );
-			}
-			rows.push( row( t.stamps, fmt( t.stampsOf, toward, goal ), isNew ? 'nueva' : '' ) );
-			nodes.push( el( 'ol', { class: 'hm-tarjeta__sellos', 'aria-hidden': 'true' }, marks ) );
-		} else {
-			rows.push( row( t.stamps, String( stamps ), isNew ? 'nueva' : '' ) );
-		}
-
-		if ( goal > 0 && forStaff ) {
-			rows.push( row( t.ready, String( available ), available > 0 ? 'lista' : '' ) );
 		}
 		if ( goal > 0 && rewardText() ) {
 			rows.push( row( fmt( t.rewardWith, goal ), rewardText(), 'premio' ) );
 		}
-		rows.push( row( t.redeemed, String( int( card.redeemed ) ) ) );
+		if ( forStaff ) {
+			rows.push( row( t.redeemed, String( int( card.redeemed ) ) ) );
+		}
 
-		// The stamp marks sit between the stamps row and the rest.
-		var list = el( 'dl', { class: 'hm-tarjeta__filas' }, [ rows[ 0 ] ].concat( nodes, rows.slice( 1 ) ) );
-		var out = [ list ];
+		var out = [ seals( card, lit ) ];
 
+		if ( rows.length ) {
+			out.push( el( 'dl', { class: 'hm-tarjeta__filas' }, rows ) );
+		}
 		if ( available > 0 && ! forStaff ) {
 			out.push( el( 'p', { class: 'hm-tarjeta__lista', text: 1 === available ? t.readyOne : fmt( t.readyMany, available ) } ) );
 		}
@@ -387,7 +442,10 @@
 
 	function renderCard( focus ) {
 		var card = state.card;
-		var lit = state.shownStamps;
+		// What this page last drew; on a first drawing, what this device last
+		// saw, so seals earned in the meantime light up on the way in.
+		var live = state.shownStamps;
+		var lit = live >= 0 ? live : seenStamps( card );
 		var actions = [];
 
 		if ( state.config.wallet_pass && isApple() ) {
@@ -412,18 +470,21 @@
 			] )
 		);
 
-		if ( ! state.note && lit >= 0 && int( card.stamps ) > lit ) {
+		// Said only when it happens in front of the guest, not hours later.
+		if ( ! state.note && live >= 0 && int( card.stamps ) > live ) {
 			state.note = t.stamped;
 		}
 
 		show(
 			el( 'section', { class: 'hm-tarjeta__card', 'aria-label': t.cardTitle }, [
+				// Seals over the QR: held up to be scanned, the phone shows
+				// both, so the guest sees the seal light as it is given.
 				el( 'div', { class: 'hm-tarjeta__cuerpo' }, [
-					qrFigure( card ),
 					counters( card, false, lit ),
+					qrFigure( card ),
 				] ),
-				// Between the counters and the actions: where a stamp landing
-				// is read, and still next to the control that copied a link.
+				// Between the card and the actions: where a stamp landing is
+				// read, and still next to the control that copied a link.
 				statusLine( state.note ),
 				el( 'div', { class: 'hm-tarjeta__acciones' }, actions ),
 			] ),
@@ -431,6 +492,7 @@
 		);
 
 		state.shownStamps = int( card.stamps );
+		store.set( KEY_SEEN, String( card.memberKey ) + ':' + state.shownStamps );
 		state.note = '';
 		startPolling();
 	}
@@ -443,13 +505,16 @@
 		} );
 	}
 
-	/** Re-fetch quietly and redraw only when a counter actually moved. */
+	/**
+	 * Re-fetch quietly and redraw only when the card actually changed.
+	 * Always settles, so the poll loop can chain on it.
+	 */
 	function refresh() {
 		if ( ! state.token || 'visible' !== document.visibilityState ) {
-			return;
+			return Promise.resolve();
 		}
 		var before = JSON.stringify( state.card );
-		loadCard()
+		return loadCard()
 			.then( function () {
 				// Never redraw under a different view (the barra, an adopt prompt).
 				if ( JSON.stringify( state.card ) !== before && root.querySelector( '.hm-tarjeta__qr' ) ) {
@@ -461,19 +526,28 @@
 			} );
 	}
 
+	/**
+	 * One check at a time: the next waits for the last to come back, so a
+	 * slow connection or a busy server never has requests stacking up.
+	 */
 	function startPolling() {
 		state.pollUntil = Date.now() + POLL_FOR_MS;
+		state.pollFastUntil = Date.now() + POLL_FAST_FOR_MS;
 		if ( state.pollTimer ) {
 			return;
 		}
-		state.pollTimer = window.setInterval( function () {
-			if ( Date.now() > state.pollUntil ) {
-				window.clearInterval( state.pollTimer );
-				state.pollTimer = 0;
-				return;
-			}
-			refresh();
-		}, POLL_MS );
+		( function next() {
+			state.pollTimer = window.setTimeout(
+				function () {
+					if ( Date.now() > state.pollUntil ) {
+						state.pollTimer = 0;
+						return;
+					}
+					refresh().then( next );
+				},
+				Date.now() < state.pollFastUntil ? POLL_FAST_MS : POLL_SLOW_MS
+			);
+		} )();
 	}
 
 	function saveLink() {

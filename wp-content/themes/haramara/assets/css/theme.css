@@ -683,10 +683,12 @@ p.has-md-font-size {
  * 9b. Lealtad — the live card
  *
  * Drawn by haramara-core's loyalty.js inside the [haramara_lealtad] shell.
- * Same grammar as the rest of the house: the counters are carta rows with
- * dotted leaders, structure is hairlines, nothing is boxed. The one plate is
- * the QR itself — bone under noche, because a scanner needs dark on light.
- * Brass is light: the stamp count, each stamp once it is lit, the one action.
+ * The card's face is a track of brand seals — the one circle in this world —
+ * and a visit lights one. Figures that must be read exactly (the bar's
+ * counts, the owner's reward) are carta rows with dotted leaders; structure
+ * is hairlines, nothing is boxed. The one plate is the QR itself — bone under
+ * noche, because a scanner needs dark on light.
+ * Brass is light: a seal once it is lit, the one action.
  * ---------------------------------------------------------------------- */
 
 .hm-tarjeta {
@@ -712,10 +714,9 @@ p.has-md-font-size {
 	outline: none;
 }
 
-.hm-tarjeta p,
-.hm-tarjeta figure,
-.hm-tarjeta dl,
-.hm-tarjeta ol {
+/* A baseline, not an override: `:where()` keeps it as light as one class,
+   so each part's own spacing below still applies. */
+.hm-tarjeta :where(p, figure, dl, ol) {
 	margin: 0;
 }
 
@@ -755,15 +756,18 @@ p.has-md-font-size {
 	color: var(--wp--preset--color--smoke);
 }
 
-/* QR beside the counters from tablet up; stacked, QR first, on a phone. */
+/* Seals over the QR on a phone, so both show while it is held up to be
+ * scanned; side by side from tablet up. */
 .hm-tarjeta__cuerpo {
 	display: grid;
 	gap: var(--wp--preset--spacing--lg);
 }
 
+/* As wide as the seal track above it, so the card has one left and one
+ * right edge on a phone. */
 .hm-tarjeta__qr img {
 	display: block;
-	width: min(100%, 19rem);
+	width: min(100%, 21.55rem);
 	height: auto;
 	aspect-ratio: 1;
 	background: var(--wp--preset--color--bone);
@@ -777,18 +781,103 @@ p.has-md-font-size {
 
 @media (min-width: 782px) {
 	.hm-tarjeta__cuerpo {
-		grid-template-columns: 15rem minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) 15rem;
 		gap: var(--wp--preset--spacing--xl);
 		align-items: start;
 	}
 }
 
-/* Counters: carta rows under one opening hairline. */
-.hm-tarjeta__filas {
+/* The face of the card: one seal per visit toward the reward — ten while
+ * the house has announced none. Five to a row, so a card of ten reads as
+ * two hands. An unlit seal is an ember in the dark: the same flame with the
+ * light taken out of it, inside a hairline ring. */
+.hm-tarjeta__sellos {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0.7rem;
+	max-width: 21.55rem;
+	padding: 0;
+	list-style: none;
+}
+
+.hm-tarjeta__sello {
+	aspect-ratio: 1;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px var(--wp--custom--hairline);
+}
+
+.hm-tarjeta__sello img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	filter: saturate(0.3) brightness(0.45);
+}
+
+/* Lit: the seal as the house draws it, in its brass ring. */
+.hm-tarjeta__sello.is-on {
+	box-shadow: 0 0 0 1px rgba(200, 165, 102, 0.35);
+}
+
+.hm-tarjeta__sello.is-on img {
+	filter: none;
+}
+
+/* No seal image (another theme is active): the ring alone carries it. */
+.hm-tarjeta__sello.is-on:empty {
+	background: var(--wp--preset--color--brass);
+}
+
+/* The one authored moment: a visit is recorded and its seal takes the
+ * flame. Several earned at once catch one after another. */
+.hm-tarjeta__sello.is-new {
+	animation: hm-encender-aro 1600ms var(--wp--custom--easing--standard) both;
+	animation-delay: calc(var(--hm-turno, 0) * 180ms);
+}
+
+.hm-tarjeta__sello.is-new img {
+	animation: hm-encender 1600ms var(--wp--custom--easing--standard) both;
+	animation-delay: calc(var(--hm-turno, 0) * 180ms);
+}
+
+@keyframes hm-encender {
+	0% {
+		filter: saturate(0.3) brightness(0.45);
+		transform: scale(0.94);
+	}
+
+	30% {
+		filter: saturate(1.15) brightness(1.5);
+		transform: scale(1.06);
+	}
+
+	100% {
+		filter: saturate(1) brightness(1);
+		transform: scale(1);
+	}
+}
+
+@keyframes hm-encender-aro {
+	0% {
+		box-shadow: 0 0 0 1px rgba(239, 232, 220, 0.14), 0 6px 26px 2px rgba(224, 196, 141, 0);
+	}
+
+	30% {
+		box-shadow: 0 0 0 1px rgba(224, 196, 141, 0.9), 0 6px 26px 2px rgba(224, 196, 141, 0.5);
+	}
+
+	100% {
+		box-shadow: 0 0 0 1px rgba(200, 165, 102, 0.35), 0 6px 26px 2px rgba(224, 196, 141, 0);
+	}
+}
+
+/* What must be read as a figure: carta rows under one opening hairline. */
+.hm-tarjeta .hm-tarjeta__filas {
+	margin-top: var(--wp--preset--spacing--md);
 	border-top: 1px solid var(--wp--custom--hairline);
 }
 
-.hm-tarjeta__card--barra .hm-tarjeta__filas {
+.hm-tarjeta__card--barra .hm-tarjeta__cuenta {
 	margin-top: var(--wp--preset--spacing--md);
 }
 
@@ -803,29 +892,6 @@ p.has-md-font-size {
 
 .hm-tarjeta__fila .hm-carta__price {
 	color: var(--wp--preset--color--bone);
-}
-
-/* The stamp count is the line the eye should land on. */
-.hm-tarjeta__filas > .hm-tarjeta__fila:first-child {
-	align-items: baseline;
-	padding-top: var(--wp--preset--spacing--sm);
-}
-
-.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__name {
-	font-weight: 460;
-	color: var(--wp--preset--color--bone);
-}
-
-.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__price {
-	font-family: var(--wp--preset--font-family--display);
-	font-size: var(--wp--preset--font-size--xl);
-	line-height: 1;
-	color: var(--wp--preset--color--brass);
-}
-
-.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__leader {
-	align-self: baseline;
-	transform: none;
 }
 
 .hm-tarjeta__fila--lista .hm-carta__price {
@@ -857,73 +923,6 @@ p.has-md-font-size {
 	margin-left: auto;
 	white-space: normal;
 	text-align: right;
-}
-
-/* One square per stamp toward the reward; a lit one is brass. */
-.hm-tarjeta__sellos {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.55rem;
-	padding: var(--wp--preset--spacing--sm) 0;
-	list-style: none;
-	border-bottom: 1px solid var(--wp--custom--hairline);
-}
-
-.hm-tarjeta__sellos li {
-	width: 1.15rem;
-	height: 1.15rem;
-	border: 1px solid rgba(200, 165, 102, 0.5);
-}
-
-.hm-tarjeta__sellos li.is-on {
-	background: var(--wp--preset--color--brass);
-	border-color: var(--wp--preset--color--brass);
-}
-
-/* The one authored moment: a stamp just landed, and its square catches. */
-.hm-tarjeta__sellos li.is-new {
-	animation: hm-encender 1600ms var(--wp--custom--easing--standard) both;
-}
-
-.hm-tarjeta__fila--nueva .hm-carta__price {
-	animation: hm-encender-cifra 1600ms var(--wp--custom--easing--standard) both;
-}
-
-@keyframes hm-encender {
-	0% {
-		background: transparent;
-		border-color: rgba(200, 165, 102, 0.5);
-		box-shadow: 0 0 0 0 rgba(224, 196, 141, 0);
-	}
-
-	30% {
-		background: var(--wp--preset--color--brass-soft);
-		border-color: var(--wp--preset--color--brass-soft);
-		box-shadow: 0 6px 26px 2px rgba(224, 196, 141, 0.5);
-	}
-
-	100% {
-		background: var(--wp--preset--color--brass);
-		border-color: var(--wp--preset--color--brass);
-		box-shadow: 0 6px 26px 2px rgba(224, 196, 141, 0);
-	}
-}
-
-@keyframes hm-encender-cifra {
-	0% {
-		opacity: 0.35;
-		filter: blur(3px);
-	}
-
-	30% {
-		opacity: 1;
-		filter: blur(0);
-		color: var(--wp--preset--color--brass-soft);
-	}
-
-	100% {
-		color: var(--wp--preset--color--brass);
-	}
 }
 
 .hm-tarjeta__lista {
@@ -1026,8 +1025,8 @@ p.has-md-font-size {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.hm-tarjeta__sellos li.is-new,
-	.hm-tarjeta__fila--nueva .hm-carta__price {
+	.hm-tarjeta__sello.is-new,
+	.hm-tarjeta__sello.is-new img {
 		animation: none;
 	}
 }
