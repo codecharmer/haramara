@@ -503,6 +503,32 @@ final class Installer {
 		return $report;
 	}
 
+	/**
+	 * The search description authored for a seeded page, by slug.
+	 *
+	 * Read straight from data/pages.php: seeding is one-shot, so the copy this
+	 * class stored on the post goes stale the moment the seed is edited, while
+	 * the file ships with every deploy.
+	 *
+	 * @param string $slug The page's post_name.
+	 * @return string The description, or '' when the seed has none for that slug.
+	 */
+	public static function page_description( string $slug ): string {
+		static $by_slug = null;
+
+		if ( null === $by_slug ) {
+			$by_slug = array();
+			foreach ( self::data( 'pages' ) as $def ) {
+				$key = sanitize_title( (string) ( $def['slug'] ?? $def['title'] ?? '' ) );
+				if ( '' !== $key ) {
+					$by_slug[ $key ] = trim( (string) ( $def['meta_description'] ?? '' ) );
+				}
+			}
+		}
+
+		return $by_slug[ $slug ] ?? '';
+	}
+
 	/* ---------------------------------------------------------------------- */
 	/* Navigation (wp_navigation) */
 	/* ---------------------------------------------------------------------- */
