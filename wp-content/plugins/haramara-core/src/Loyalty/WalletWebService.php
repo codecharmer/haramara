@@ -6,6 +6,9 @@
  * themselves: devices register here (the pass carries webServiceURL +
  * authenticationToken, see WalletPass::pass_definition()), every stamp or
  * redeem fires an APNs push, and Wallet silently re-fetches the latest pass.
+ * A notice (Notices) nudges devices the same way — every registered one, or
+ * those of a single card; the re-fetched pass carries the new "Aviso" field,
+ * whose changeMessage is what iOS shows on the lock screen.
  * The push channel authenticates with the SAME Pass Type ID certificate that
  * signs the passes — no new configuration beyond Phase 1's constants.
  *
@@ -42,6 +45,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Device registrations, pass re-serves, and APNs pushes.
+ *
+ * @phpstan-type ApnsConfig array{pass_type_id:string,team_id:string,cert_path:string,cert_password:string,wwdr_path:string}
  */
 final class WalletWebService implements Bootable {
 
@@ -49,6 +54,9 @@ final class WalletWebService implements Bootable {
 
 	/** When a card last changed (unix time) — drives Last-Modified and passesUpdatedSince. */
 	public const META_UPDATED = '_haramara_wallet_updated';
+
+	/** When a device last downloaded this card's pass from here (unix time). */
+	public const META_FETCHED = '_haramara_wallet_fetched';
 
 	/** APNs HTTP/2 endpoint; the device push token is appended. */
 	private const APNS_ENDPOINT = 'https://api.push.apple.com/3/device/';
@@ -296,6 +304,11 @@ final class WalletWebService implements Bootable {
 			return $zip;
 		}
 
+		// Only a phone with this pass asks for it here: the one sign that a
+		// change (a stamp, a notice) reached the device, whatever iOS then
+		// chose to show. The admin screen counts on it.
+		update_post_meta( $member_id, self::META_FETCHED, time() );
+
 		$response = new \WP_REST_Response( null, 200 );
 		$response->header( 'Content-Type', 'application/vnd.apple.pkpass' );
 		$response->header( 'Last-Modified', gmdate( 'D, d M Y H:i:s', $updated ) . ' GMT' );
@@ -340,7 +353,7 @@ final class WalletWebService implements Bootable {
 	}
 
 	// ---------------------------------------------------------------------
-	// Card-change fanout.
+	// Card-change and notice fanout.
 	// ---------------------------------------------------------------------
 
 	/**
@@ -354,53 +367,192 @@ final class WalletWebService implements Bootable {
 	public function on_card_updated( int $member_id, string $member_key ): void {
 		update_post_meta( $member_id, self::META_UPDATED, time() );
 
+		$this->push_serial( $member_key );
+	}
+
+	/**
+	 * Nudge every device that shows one card's pass. Used for a stamp, and by
+	 * Notices for a notice sent to a single card.
+	 *
+	 * @param string $serial Pass serial (= member key).
+	 * @return array{sent:int,failed:int}
+	 */
+	public function push_serial( string $serial ): array {
+		$result = array(
+			'sent'   => 0,
+			'failed' => 0,
+		);
+
 		$config = WalletPass::config();
 		if ( is_wp_error( $config ) ) {
-			return; // Unconfigured install: nothing is registered, nothing to push.
+			return $result; // Unconfigured install: nothing is registered, nothing to push.
 		}
 
 		global $wpdb;
 		$table = self::table();
 		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom registrations table.
 			$wpdb->prepare(
-				"SELECT id, push_token FROM {$table} WHERE serial = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
-				$member_key
+				"SELECT id, push_token FROM {$table} WHERE serial = %s ORDER BY id ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
+				$serial
 			)
 		);
 
+		$counts           = $this->push_rows( is_array( $rows ) ? $rows : array(), $config );
+		$result['sent']   = $counts['sent'];
+		$result['failed'] = $counts['failed'];
+
+		return $result;
+	}
+
+	/**
+	 * Nudge one batch of registered devices, whatever card they hold. Used by
+	 * Notices for a broadcast: every pass re-fetches and shows the new notice.
+	 *
+	 * @param int   $after_id Only registrations with a larger id.
+	 * @param int   $limit    Batch size.
+	 * @param float $deadline microtime() after which no new push is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	public function push_batch( int $after_id, int $limit, float $deadline = 0.0 ): array {
+		$result = array(
+			'sent'    => 0,
+			'failed'  => 0,
+			'last_id' => $after_id,
+			'done'    => true,
+		);
+
+		$config = WalletPass::config();
+		if ( is_wp_error( $config ) ) {
+			return $result;
+		}
+
+		global $wpdb;
+		$table = self::table();
+		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom registrations table.
+			$wpdb->prepare(
+				"SELECT id, push_token FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
+				$after_id,
+				$limit
+			)
+		);
+
+		if ( ! is_array( $rows ) || array() === $rows ) {
+			return $result;
+		}
+
+		$counts            = $this->push_rows( $rows, $config, $deadline );
+		$result['sent']    = $counts['sent'];
+		$result['failed']  = $counts['failed'];
+		$result['last_id'] = $counts['last_id'];
+		// A short page is the end of the table — unless the clock cut it short.
+		$result['done'] = $counts['complete'] && count( $rows ) < $limit;
+
+		return $result;
+	}
+
+	/**
+	 * Push "this pass changed" to a set of registrations over ONE reused
+	 * connection, pruning the ones APNs reports gone (410).
+	 *
+	 * @param array<int,object> $rows     Registration rows (id, push_token), ascending by id.
+	 * @param ApnsConfig        $config   Signing config (WalletPass::config()).
+	 * @param float             $deadline microtime() after which no new push is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,complete:bool} `last_id` is the last row attempted; `complete` is false when the clock stopped the batch early.
+	 */
+	private function push_rows( array $rows, array $config, float $deadline = 0.0 ): array {
+		$counts = array(
+			'sent'     => 0,
+			'failed'   => 0,
+			'last_id'  => 0,
+			'complete' => true,
+		);
+
+		global $wpdb;
+		$table       = self::table();
+		$ch          = null;
+		$unreachable = 0;
+
 		foreach ( $rows as $row ) {
-			$status = $this->push_update( (string) $row->push_token, $config );
+			// Out of time: leave the rest for the next run. Always after at
+			// least one row, so every call moves the cursor.
+			if ( $deadline > 0 && $counts['last_id'] > 0 && microtime( true ) >= $deadline ) {
+				$counts['complete'] = false;
+				break;
+			}
+			$counts['last_id'] = (int) $row->id;
+
+			// Three transport failures in a row means APNs is unreachable, not
+			// that these tokens are bad: stop instead of burning a timeout per
+			// device (a batch would otherwise outlive the request).
+			if ( $unreachable >= 3 ) {
+				++$counts['failed'];
+				continue;
+			}
+
+			$status = $this->push_update( $ch, (string) $row->push_token, $config );
+			if ( 200 === $status ) {
+				++$counts['sent'];
+				$unreachable = 0;
+				continue;
+			}
+			++$counts['failed'];
+			$unreachable = 0 === $status ? $unreachable + 1 : 0;
 			if ( 410 === $status ) {
 				$wpdb->delete( $table, array( 'id' => (int) $row->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- APNs says the token is gone.
 			}
 		}
+
+		if ( null !== $ch ) {
+			curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- see push_update().
+		}
+
+		return $counts;
 	}
 
 	/**
 	 * Empty APNs push: "this pass changed, come fetch it". Authenticated with
 	 * the pass certificate itself (client cert), topic = the pass type ID.
 	 * wp_remote_post() can't send HTTP/2 with a client certificate, so this is
-	 * raw curl by necessity.
+	 * raw curl by necessity; the handle is reused so a batch rides one
+	 * connection.
 	 *
-	 * @param string               $push_token Device push token from registration.
-	 * @param array<string,string> $config     Signing config (WalletPass::config()).
+	 * @param \CurlHandle|null $ch         Reusable curl handle, opened on first use.
+	 * @param string           $push_token Device push token from registration.
+	 * @param ApnsConfig       $config     Signing config (WalletPass::config()).
 	 * @return int HTTP status from APNs, or 0 on transport failure.
 	 */
-	private function push_update( string $push_token, array $config ): int {
+	private function push_update( ?\CurlHandle &$ch, string $push_token, array $config ): int {
+		/**
+		 * Answers an APNs push without sending it, the way `pre_http_request`
+		 * does for the HTTP API (which this push cannot use). For a staging
+		 * site or a local copy, where no real device should be nudged.
+		 *
+		 * @param int|null $status     HTTP status to report, or null to send the push.
+		 * @param string   $push_token Device push token.
+		 */
+		$pre = apply_filters( 'haramara_wallet_pre_push', null, $push_token );
+		if ( is_int( $pre ) ) {
+			return $pre;
+		}
+
 		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURL_HTTP_VERSION_2TLS' ) ) {
 			$this->log( 'Wallet push skipped: curl with HTTP/2 unavailable.' );
 			return 0;
 		}
 
 		// phpcs:disable WordPress.WP.AlternativeFunctions -- APNs requires HTTP/2 + client certs; the WP HTTP API supports neither.
-		$ch = curl_init( self::APNS_ENDPOINT . rawurlencode( $push_token ) );
-		if ( false === $ch ) {
-			return 0;
+		if ( null === $ch ) {
+			$opened = curl_init();
+			if ( false === $opened ) {
+				return 0;
+			}
+			$ch = $opened;
 		}
 
 		curl_setopt_array(
 			$ch,
 			array(
+				CURLOPT_URL            => self::APNS_ENDPOINT . rawurlencode( $push_token ),
 				CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_2TLS,
 				CURLOPT_POST           => true,
 				CURLOPT_POSTFIELDS     => '{"aps":{}}',
@@ -424,7 +576,6 @@ final class WalletWebService implements Bootable {
 		if ( false === $body || ( 200 !== $status && 410 !== $status ) ) {
 			$this->log( sprintf( 'Wallet push failed (%d): %s', $status, false === $body ? curl_error( $ch ) : (string) $body ) );
 		}
-		curl_close( $ch );
 		// phpcs:enable WordPress.WP.AlternativeFunctions
 
 		return $status;
@@ -435,14 +586,24 @@ final class WalletWebService implements Bootable {
 	// ---------------------------------------------------------------------
 
 	/**
-	 * When this member's pass content last changed. Falls back to the member's
-	 * registration time for cards never stamped since Phase 2 shipped.
+	 * When this member's pass content last changed: its own last stamp or
+	 * redeem, or the notice its pass now carries (a broadcast rewrites every
+	 * pass), whichever is newer. Falls back to the member's registration time
+	 * for cards never stamped since Phase 2 shipped.
+	 *
+	 * This is the whole "has it changed?" test: it is the `lastUpdated` tag a
+	 * device is handed, what `passesUpdatedSince` is compared against, and
+	 * the pass's Last-Modified. A notice that did not move it would be pushed
+	 * and then answered "nothing new".
 	 *
 	 * @param int $member_id Member post ID.
 	 */
 	private function last_updated( int $member_id ): int {
 		$updated = (int) get_post_meta( $member_id, self::META_UPDATED, true );
-		return $updated > 0 ? $updated : (int) get_post_time( 'U', true, $member_id );
+		if ( $updated <= 0 ) {
+			$updated = (int) get_post_time( 'U', true, $member_id );
+		}
+		return max( $updated, Notices::time_for_member( $member_id ) );
 	}
 
 	/**
@@ -469,6 +630,57 @@ final class WalletWebService implements Bootable {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- custom table, name from a constant.
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+	}
+
+	/**
+	 * How many devices show one card's pass.
+	 *
+	 * @param string $serial Pass serial (= member key).
+	 */
+	public static function device_count_for( string $serial ): int {
+		global $wpdb;
+		$table = self::table();
+
+		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom registrations table.
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$table} WHERE serial = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
+				$serial
+			)
+		);
+	}
+
+	/**
+	 * How many cards have their pass in at least one Apple Wallet.
+	 */
+	public static function pass_count(): int {
+		global $wpdb;
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- custom table, name from a constant.
+		return (int) $wpdb->get_var( "SELECT COUNT(DISTINCT serial) FROM {$table}" );
+	}
+
+	/**
+	 * How many cards had their pass downloaded by a device since a moment —
+	 * the passes that already carry whatever changed then.
+	 *
+	 * @param int    $since  Unix time.
+	 * @param string $serial Count this one card only ('' = every card).
+	 */
+	public static function fetched_since( int $since, string $serial = '' ): int {
+		if ( '' !== $serial ) {
+			$member_id = ( Plugin::instance()->get( Members::class ) ?? new Members() )->member_id_for_key( $serial );
+			return $member_id > 0 && (int) get_post_meta( $member_id, self::META_FETCHED, true ) >= $since ? 1 : 0;
+		}
+
+		global $wpdb;
+		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one count over one meta key; a meta_query would load posts.
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value + 0 >= %d",
+				self::META_FETCHED,
+				$since
+			)
+		);
 	}
 
 	/**

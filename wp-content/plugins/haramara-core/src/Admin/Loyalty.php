@@ -2,7 +2,7 @@
 /**
  * Lealtad — the loyalty program's operations screen.
  *
- * Haramara → Lealtad. Three jobs, in the order the bar needs them:
+ * Haramara → Lealtad. Four jobs, in the order the bar needs them:
  *
  *  - Barra: look a card up (paste its code or link, or scan it with the camera
  *    where the browser can read QR codes) and stamp / redeem it. The usual
@@ -11,6 +11,10 @@
  *    Lealtad tab — but this screen is the fallback that always works.
  *  - Estado: the reward rule in force and whether Apple Wallet and Google
  *    Wallet are live.
+ *  - Avisos: write a notice and send it to the passes in guests' wallets —
+ *    all of them, or one card to try it on a single phone (Loyalty\Notices) —
+ *    with what was sent, how many phones Apple took it for and how many
+ *    passes have come for it since.
  *  - Volante: the QR flyer for the bar, as a print-ready page of its own.
  *
  * @package Haramara\Core
@@ -23,8 +27,10 @@ namespace Haramara\Core\Admin;
 use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\Loyalty\GoogleWallet;
 use Haramara\Core\Loyalty\Members;
+use Haramara\Core\Loyalty\Notices;
 use Haramara\Core\Loyalty\WalletPass;
 use Haramara\Core\Loyalty\WalletWebService;
+use Haramara\Core\Plugin;
 use Haramara\Core\Setup\Activator;
 use Haramara\Core\Setup\Options;
 use Haramara\Core\Support\QrCode;
@@ -44,12 +50,24 @@ final class Loyalty implements Bootable {
 
 	private const POSTER_ACTION = 'haramara_loyalty_poster';
 
+	private const NOTICE_ACTION = 'haramara_loyalty_send_notice';
+
+	/** Anchor of the Avisos panel: where the screen lands after sending. */
+	private const NOTICE_ANCHOR = 'hm-avisos';
+
+	/** How many past notices the screen lists. */
+	private const NOTICE_ROWS = 8;
+
+	/** Seconds a result message waits for the screen it was meant for. */
+	private const FLASH_TTL = 120;
+
 	/**
-	 * Hook the menu, the screen script, and the poster page.
+	 * Hook the menu, the screen script, the notice form, and the poster page.
 	 */
 	public function boot(): void {
 		add_action( 'admin_menu', array( $this, 'register_menu' ), 10 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
+		add_action( 'admin_post_' . self::NOTICE_ACTION, array( $this, 'handle_send_notice' ) );
 		add_action( 'admin_post_' . self::POSTER_ACTION, array( $this, 'render_poster' ) );
 	}
 
@@ -78,7 +96,7 @@ final class Loyalty implements Bootable {
 		}
 
 		$url = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.4.0';
+		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.5.0';
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
 		wp_localize_script(
@@ -88,6 +106,8 @@ final class Loyalty implements Bootable {
 				'rest'    => esc_url_raw( rest_url( 'haramara/v1/' ) ),
 				'nonce'   => wp_create_nonce( 'wp_rest' ),
 				'strings' => array(
+					'noticeTo'      => __( 'Enviarle un aviso', 'haramara-core' ),
+					'noticeConfirm' => __( '¿Enviar este aviso a todos los pases? Aparece en la pantalla de bloqueo de cada teléfono y no se puede deshacer.', 'haramara-core' ),
 					'notFound'      => __( 'No encontramos esa tarjeta. Revisa el código.', 'haramara-core' ),
 					'stamps'        => __( 'Sellos', 'haramara-core' ),
 					/* translators: 1: stamps toward the next reward, 2: stamps needed. */
@@ -123,6 +143,9 @@ final class Loyalty implements Bootable {
 			wp_die( esc_html__( 'No tienes permiso para ver esta página.', 'haramara-core' ) );
 		}
 
+		// A delivery whose cron event was lost goes back on the queue here.
+		Notices::resume_stalled();
+
 		$rules      = Options::loyalty();
 		$wallet     = WalletPass::config();
 		$wallet_on  = ! is_wp_error( $wallet );
@@ -138,6 +161,8 @@ final class Loyalty implements Bootable {
 		} else {
 			$google_badge = __( 'Activo', 'haramara-core' );
 		}
+		$passes     = $wallet_on ? WalletWebService::pass_count() : 0;
+		$cards      = Members::count();
 		$now        = new \DateTimeImmutable( 'now', Options::timezone() );
 		$today      = $now->setTime( 0, 0 )->format( 'Y-m-d H:i:s' );
 		$month      = $now->modify( '-30 days' )->format( 'Y-m-d H:i:s' );
@@ -150,11 +175,11 @@ final class Loyalty implements Bootable {
 				<span class="dashicons dashicons-awards" aria-hidden="true"></span>
 				<?php esc_html_e( 'Lealtad', 'haramara-core' ); ?>
 			</h1>
-			<p class="haramara-subtitle"><?php esc_html_e( 'Tarjetas de sellos, barra y el volante con el QR.', 'haramara-core' ); ?></p>
+			<p class="haramara-subtitle"><?php esc_html_e( 'Tarjetas de sellos, barra, avisos y el volante con el QR.', 'haramara-core' ); ?></p>
 
 			<div class="haramara-cards">
 				<?php
-				$this->stat_card( (string) Members::count(), __( 'Tarjetas creadas', 'haramara-core' ), 'dashicons-id' );
+				$this->stat_card( (string) $cards, __( 'Tarjetas creadas', 'haramara-core' ), 'dashicons-id' );
 				$this->stat_card( (string) $this->count_actions( 'stamp', $today ), __( 'Sellos hoy', 'haramara-core' ), 'dashicons-yes-alt', 'is-good' );
 				$this->stat_card( (string) $this->count_actions( 'stamp', $month ), __( 'Sellos (30 días)', 'haramara-core' ), 'dashicons-chart-bar' );
 				$this->stat_card( (string) $this->count_actions( 'redeem', $month ), __( 'Canjes (30 días)', 'haramara-core' ), 'dashicons-awards' );
@@ -236,6 +261,8 @@ final class Loyalty implements Bootable {
 					</p>
 				</section>
 
+				<?php $this->notices_panel( $wallet_on, $devices, $passes, $cards, $google_on, $gpasses ); ?>
+
 				<section class="haramara-panel haramara-panel--wide">
 					<h2 class="haramara-panel__title"><?php esc_html_e( 'Volante para la barra', 'haramara-core' ); ?></h2>
 					<div class="haramara-loyalty__poster">
@@ -277,6 +304,287 @@ final class Loyalty implements Bootable {
 			esc_html( $value ),
 			esc_html( $label )
 		);
+	}
+
+	// ---------------------------------------------------------------------
+	// Avisos.
+	// ---------------------------------------------------------------------
+
+	/**
+	 * The Avisos panel: who a notice reaches, the form, and what was sent.
+	 *
+	 * @param bool $wallet_on Apple Wallet can sign and push.
+	 * @param int  $devices   Phones with the pass in Apple Wallet.
+	 * @param int  $passes    Cards whose pass is in at least one Apple Wallet.
+	 * @param int  $cards     Cards created.
+	 * @param bool $google_on Google Wallet has credentials.
+	 * @param int  $gpasses   Cards with a pass in Google Wallet.
+	 */
+	private function notices_panel( bool $wallet_on, int $devices, int $passes, int $cards, bool $google_on, int $gpasses ): void {
+		$reachable = $devices + $gpasses;
+		$web_only  = max( 0, $cards - $passes - $gpasses );
+		$max       = Notices::MAX_LENGTH;
+		// The result of the notice just sent: shown here, where the screen
+		// lands after sending, not at the top of the page.
+		$flash = get_transient( self::flash_key() );
+		?>
+		<section class="haramara-panel haramara-panel--wide" id="<?php echo esc_attr( self::NOTICE_ANCHOR ); ?>">
+			<h2 class="haramara-panel__title"><?php esc_html_e( 'Avisos', 'haramara-core' ); ?></h2>
+			<?php if ( is_array( $flash ) ) : ?>
+				<?php delete_transient( self::flash_key() ); ?>
+				<div class="notice notice-<?php echo esc_attr( 'error' === ( $flash['type'] ?? '' ) ? 'error' : 'success' ); ?> inline haramara-loyalty__flash" role="status"><p><?php echo esc_html( (string) ( $flash['message'] ?? '' ) ); ?></p></div>
+			<?php endif; ?>
+			<p>
+				<?php
+				if ( ! $wallet_on && ! $google_on ) {
+					esc_html_e( 'Un aviso llega al pase que el cliente guarda en Apple Wallet, y Apple Wallet aún no está configurado en este servidor.', 'haramara-core' );
+				} elseif ( 0 === $reachable ) {
+					esc_html_e( 'Un aviso aparece en la pantalla de bloqueo de quien agregó su tarjeta a Apple Wallet. Todavía nadie la ha agregado.', 'haramara-core' );
+				} else {
+					echo esc_html(
+						sprintf(
+							/* translators: %d: phones with the pass in Apple Wallet. */
+							_n(
+								'Un aviso aparece en la pantalla de bloqueo de quien agregó su tarjeta a Apple Wallet: hoy, %d teléfono.',
+								'Un aviso aparece en la pantalla de bloqueo de quien agregó su tarjeta a Apple Wallet: hoy, %d teléfonos.',
+								$devices,
+								'haramara-core'
+							),
+							$devices
+						)
+					);
+					if ( $gpasses > 0 ) {
+						echo ' ';
+						echo esc_html(
+							sprintf(
+								/* translators: %d: passes saved in Google Wallet. */
+								_n( 'También llega a %d pase de Google Wallet.', 'También llega a %d pases de Google Wallet.', $gpasses, 'haramara-core' ),
+								$gpasses
+							)
+						);
+					}
+				}
+				if ( $web_only > 0 ) {
+					echo ' ';
+					echo esc_html(
+						sprintf(
+							/* translators: 1: cards that only live in a browser, 2: cards created. */
+							__( 'Las tarjetas que solo viven en el navegador (%1$d de %2$d) no reciben avisos.', 'haramara-core' ),
+							$web_only,
+							$cards
+						)
+					);
+				}
+				?>
+			</p>
+
+			<form class="haramara-loyalty__notice" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-hm-notice-form>
+				<input type="hidden" name="action" value="<?php echo esc_attr( self::NOTICE_ACTION ); ?>">
+				<?php wp_nonce_field( self::NOTICE_ACTION ); ?>
+
+				<div class="haramara-loyalty__field">
+					<label for="hm-notice-es"><?php esc_html_e( 'Aviso', 'haramara-core' ); ?></label>
+					<textarea id="hm-notice-es" name="notice_es" rows="3" maxlength="<?php echo esc_attr( (string) $max ); ?>" required aria-describedby="hm-notice-es-help" data-hm-count></textarea>
+					<p class="description" id="hm-notice-es-help">
+						<span data-hm-count-for="hm-notice-es">0</span> / <?php echo esc_html( (string) $max ); ?> ·
+						<?php esc_html_e( 'Corto y concreto: es lo que se lee en la pantalla de bloqueo.', 'haramara-core' ); ?>
+					</p>
+				</div>
+
+				<?php if ( $google_on ) : ?>
+				<div class="haramara-loyalty__field">
+					<label for="hm-notice-en"><?php esc_html_e( 'En inglés (opcional)', 'haramara-core' ); ?></label>
+					<textarea id="hm-notice-en" name="notice_en" rows="2" maxlength="<?php echo esc_attr( (string) $max ); ?>" aria-describedby="hm-notice-en-help" data-hm-count></textarea>
+					<p class="description" id="hm-notice-en-help">
+						<span data-hm-count-for="hm-notice-en">0</span> / <?php echo esc_html( (string) $max ); ?> ·
+						<?php esc_html_e( 'Lo leen los teléfonos en inglés con el pase de Google Wallet. El pase de Apple siempre muestra el texto en español.', 'haramara-core' ); ?>
+					</p>
+				</div>
+				<?php endif; ?>
+
+				<fieldset class="haramara-loyalty__field">
+					<legend><?php esc_html_e( 'Para', 'haramara-core' ); ?></legend>
+					<label class="haramara-loyalty__choice">
+						<input type="radio" name="notice_to" value="all" checked>
+						<?php esc_html_e( 'Todos los pases', 'haramara-core' ); ?>
+					</label>
+					<label class="haramara-loyalty__choice">
+						<input type="radio" name="notice_to" value="card" aria-describedby="hm-notice-card-help">
+						<?php esc_html_e( 'Solo una tarjeta', 'haramara-core' ); ?>
+					</label>
+					<div class="haramara-loyalty__one" data-hm-notice-card>
+						<label class="screen-reader-text" for="hm-notice-card"><?php esc_html_e( 'Código o enlace de la tarjeta', 'haramara-core' ); ?></label>
+						<input type="text" id="hm-notice-card" name="notice_card" class="regular-text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="<?php esc_attr_e( 'Código o enlace de la tarjeta', 'haramara-core' ); ?>">
+						<p class="description" id="hm-notice-card-help"><?php esc_html_e( 'Para probar un aviso en un solo teléfono antes de mandarlo a todos. Busca la tarjeta arriba, en «Barra», y toca «Enviarle un aviso»; o pega aquí su código o su enlace.', 'haramara-core' ); ?></p>
+					</div>
+				</fieldset>
+
+				<p class="haramara-loyalty__send">
+					<button type="submit" class="button button-primary"<?php disabled( 0, $reachable ); ?>><?php esc_html_e( 'Enviar aviso', 'haramara-core' ); ?></button>
+				</p>
+			</form>
+
+			<h3 class="haramara-loyalty__subtitle"><?php esc_html_e( 'Últimos avisos', 'haramara-core' ); ?></h3>
+			<?php $this->notices_history( $google_on ); ?>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Table of the last notices and how their delivery went.
+	 *
+	 * @param bool $google_on Google Wallet has credentials (adds its column).
+	 */
+	private function notices_history( bool $google_on ): void {
+		$entries = array_slice( Notices::history(), 0, self::NOTICE_ROWS );
+		if ( array() === $entries ) {
+			echo '<p class="haramara-empty">' . esc_html__( 'Aún no se ha enviado ningún aviso. El primero que envíes aparece aquí con los teléfonos a los que llegó.', 'haramara-core' ) . '</p>';
+			return;
+		}
+
+		// Counts for whichever column is absent still belong to a sent notice.
+		foreach ( $entries as $entry ) {
+			$google_on = $google_on || $entry['google_total'] > 0;
+		}
+
+		echo '<table class="widefat striped haramara-table haramara-loyalty__history"><thead><tr>';
+		echo '<th scope="col">' . esc_html__( 'Fecha', 'haramara-core' ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Aviso', 'haramara-core' ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Para', 'haramara-core' ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Teléfonos avisados', 'haramara-core' ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Pases actualizados', 'haramara-core' ) . '</th>';
+		if ( $google_on ) {
+			echo '<th scope="col">' . esc_html__( 'Google Wallet', 'haramara-core' ) . '</th>';
+		}
+		echo '<th scope="col">' . esc_html__( 'Estado', 'haramara-core' ) . '</th>';
+		echo '</tr></thead><tbody>';
+
+		foreach ( $entries as $entry ) {
+			$one_card = '' !== $entry['card'];
+			$to       = $one_card
+				/* translators: %s: short handle of the card. */
+				? sprintf( __( 'Una tarjeta · %s', 'haramara-core' ), strtoupper( substr( $entry['card'], 0, 8 ) ) )
+				: __( 'Todos los pases', 'haramara-core' );
+
+			/* translators: 1: phones Apple accepted the notice for, 2: phones registered when it was sent. */
+			$phones = sprintf( __( '%1$d de %2$d', 'haramara-core' ), $entry['wallet'], $entry['wallet_total'] );
+			if ( $entry['wallet_failed'] > 0 ) {
+				/* translators: %d: phones the notice could not be handed over for. */
+				$phones .= ' · ' . sprintf( _n( '%d falló', '%d fallaron', $entry['wallet_failed'], 'haramara-core' ), $entry['wallet_failed'] );
+			}
+
+			if ( ! $entry['done'] ) {
+				$state = __( 'Enviando…', 'haramara-core' );
+			} elseif ( 0 === $entry['wallet'] + $entry['google'] ) {
+				$state = __( 'Sin entregar', 'haramara-core' );
+			} else {
+				$state = __( 'Enviado', 'haramara-core' );
+			}
+
+			echo '<tr>';
+			echo '<td class="haramara-loyalty__when">' . esc_html( (string) wp_date( 'j M Y, H:i', $entry['time'], Options::timezone() ) ) . '</td>';
+			echo '<td>' . esc_html( $entry['es'] );
+			if ( '' !== $entry['en'] ) {
+				echo '<br><span class="description" lang="en">EN: ' . esc_html( $entry['en'] ) . '</span>';
+			}
+			echo '</td>';
+			echo '<td>' . esc_html( $to ) . '</td>';
+			echo '<td>' . esc_html( $phones ) . '</td>';
+			echo '<td>' . esc_html( (string) WalletWebService::fetched_since( $entry['time'], $entry['card'] ) ) . '</td>';
+			if ( $google_on ) {
+				/* translators: 1: Google Wallet passes the notice was added to, 2: passes saved when it was sent. */
+				echo '<td>' . esc_html( sprintf( __( '%1$d de %2$d', 'haramara-core' ), $entry['google'], $entry['google_total'] ) ) . '</td>';
+			}
+			echo '<td>' . esc_html( $state ) . '</td>';
+			echo '</tr>';
+		}
+
+		echo '</tbody></table>';
+		echo '<p class="description">' . esc_html__( '«Teléfonos avisados» son los teléfonos para los que Apple recibió el aviso. «Pases actualizados» son las tarjetas cuyo teléfono ya vino por él: si un pase se actualizó y el teléfono no mostró nada, ese teléfono tiene apagadas las notificaciones de la tarjeta en Wallet.', 'haramara-core' ) . '</p>';
+	}
+
+	/**
+	 * Send a notice (admin-post): to every pass, or to one card.
+	 */
+	public function handle_send_notice(): void {
+		if ( ! current_user_can( Activator::CAP ) ) {
+			wp_die( esc_html__( 'No tienes permiso para enviar avisos.', 'haramara-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( self::NOTICE_ACTION );
+
+		$es       = isset( $_POST['notice_es'] ) ? sanitize_textarea_field( wp_unslash( (string) $_POST['notice_es'] ) ) : '';
+		$en       = isset( $_POST['notice_en'] ) ? sanitize_textarea_field( wp_unslash( (string) $_POST['notice_en'] ) ) : '';
+		$one_card = isset( $_POST['notice_to'] ) && 'card' === sanitize_key( wp_unslash( (string) $_POST['notice_to'] ) );
+		$card     = $one_card && isset( $_POST['notice_card'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['notice_card'] ) ) : '';
+
+		if ( $one_card && '' === trim( $card ) ) {
+			// Never fall back to "everyone" when one card was meant.
+			$result = new \WP_Error( 'haramara_notice_card_missing', __( 'Elegiste una sola tarjeta: pega su código o su enlace, o búscala en «Barra».', 'haramara-core' ) );
+		} else {
+			$notices = Plugin::instance()->get( Notices::class ) ?? new Notices();
+			$result  = $notices->send( $es, $en, $card );
+		}
+
+		set_transient( self::flash_key(), self::notice_flash( $result ), self::FLASH_TTL );
+
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG ) . '#' . self::NOTICE_ANCHOR );
+		exit;
+	}
+
+	/**
+	 * What to tell the sender about the notice they just sent.
+	 *
+	 * @param array<string,mixed>|\WP_Error $result Result of Notices::send().
+	 * @return array{type:string,message:string}
+	 */
+	private static function notice_flash( array|\WP_Error $result ): array {
+		if ( is_wp_error( $result ) ) {
+			return array(
+				'type'    => 'error',
+				'message' => $result->get_error_message(),
+			);
+		}
+
+		$sent  = (int) $result['wallet'] + (int) $result['google'];
+		$total = (int) $result['wallet_total'] + (int) $result['google_total'];
+
+		if ( empty( $result['done'] ) ) {
+			return array(
+				'type'    => 'success',
+				/* translators: 1: phones reached so far, 2: phones to reach. */
+				'message' => sprintf( __( 'Aviso en camino: %1$d de %2$d teléfonos hasta ahora. El resto sale solo en los próximos minutos; vuelve a abrir esta página para ver cómo va.', 'haramara-core' ), $sent, $total ),
+			);
+		}
+
+		if ( 0 === $sent ) {
+			// Recorded, but nothing took it: say so instead of "sent".
+			return array(
+				'type'    => 'error',
+				'message' => __( 'El aviso quedó guardado en la tarjeta, pero no se pudo entregar a ningún teléfono ahora. Lo verán cuando su pase se actualice (por ejemplo, con su próximo sello). Para volver a intentarlo, envíalo con otro texto.', 'haramara-core' ),
+			);
+		}
+
+		return array(
+			'type'    => 'success',
+			'message' => sprintf(
+				/* translators: 1: phones reached, 2: phones to reach. */
+				_n(
+					'Aviso enviado a %1$d de %2$d teléfono. Si en un par de minutos no aparece en su pantalla de bloqueo, mira «Pases actualizados» aquí abajo.',
+					'Aviso enviado a %1$d de %2$d teléfonos. Si en un par de minutos no aparece en alguno, mira «Pases actualizados» aquí abajo.',
+					$total,
+					'haramara-core'
+				),
+				$sent,
+				$total
+			),
+		);
+	}
+
+	/**
+	 * Transient that carries the result of a send to the next screen load.
+	 */
+	private static function flash_key(): string {
+		return 'haramara_loyalty_flash_' . get_current_user_id();
 	}
 
 	// ---------------------------------------------------------------------

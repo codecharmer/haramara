@@ -114,7 +114,7 @@ final class CardPage implements Bootable {
 		}
 
 		$url  = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.4.0';
+		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.5.0';
 		$file = dirname( __DIR__, 2 ) . '/assets/js/loyalty.js';
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_readable( $file ) ) {
 			$ver = (string) filemtime( $file );
@@ -227,7 +227,7 @@ final class CardPage implements Bootable {
 			'rewardWith'    => 'Con %s sellos',
 			'stamped'       => 'Sello registrado. Gracias por venir.',
 			'wallet'        => 'Agregar a Apple Wallet',
-			'walletHint'    => 'En Wallet la tarjeta se actualiza sola con cada sello.',
+			'walletHint'    => 'En Wallet la tarjeta se actualiza sola con cada sello, y ahí te llegan los avisos de Haramara.',
 			// Read aloud in place of Google's artwork, so it says what the
 			// artwork says: its Latin American button names the product
 			// "Billetera de Google". The lines around it do not name it at all.
@@ -285,7 +285,7 @@ final class CardPage implements Bootable {
 			'rewardWith'    => 'With %s stamps',
 			'stamped'       => 'Stamp added. Thank you for coming.',
 			'wallet'        => 'Add to Apple Wallet',
-			'walletHint'    => 'In Wallet the card updates itself with every stamp.',
+			'walletHint'    => 'In Wallet the card updates itself with every stamp, and Haramara\'s notices reach you there.',
 			'gwallet'       => 'Add to Google Wallet',
 			'gwalletHint'   => 'In Google Wallet the card updates itself with every stamp.',
 			'gwalletError'  => 'We could not get your pass ready. Please try again in a moment.',

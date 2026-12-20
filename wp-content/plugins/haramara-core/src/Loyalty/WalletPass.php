@@ -9,6 +9,11 @@
  * re-downloading also replaces the pass in place (same passTypeIdentifier +
  * serialNumber).
  *
+ * The back of the pass has one field, "Aviso", and it is the only field with
+ * a `changeMessage`: when its value changes in an update, iOS posts that
+ * value as a lock-screen notification. Notices rewrites it; the counters stay
+ * silent, as before.
+ *
  * Signing needs a Pass Type ID certificate + the Apple WWDR intermediate,
  * configured EXCLUSIVELY via wp-config constants (see config()) pointing at
  * PEM files OUTSIDE the plugin directory — deploys rsync --delete and chmod
@@ -259,13 +264,16 @@ final class WalletPass implements Bootable {
 	 * The store-card definition. serialNumber is the stable member key, and the
 	 * QR message is the full signed token — the POS scans it exactly like the
 	 * in-app QR. Counters only (Sellos / Recompensas canjeadas): no surface may
-	 * promise a reward tier (PRODUCT.md).
+	 * promise a reward tier (PRODUCT.md). The back carries the notice.
 	 *
 	 * @param array<string,int|string> $card   Card payload (Members::card_for_token()).
 	 * @param array<string,string>     $config Signing config (see config()).
 	 * @return array<string,mixed>
 	 */
 	private function pass_definition( array $card, array $config ): array {
+		// The pass is Spanish, like its labels: the notice's Spanish text.
+		$notice = Notices::for_member_key( (string) $card['memberKey'] );
+
 		return array(
 			'formatVersion'       => 1,
 			'passTypeIdentifier'  => $config['pass_type_id'],
@@ -303,6 +311,18 @@ final class WalletPass implements Bootable {
 						'key'   => 'redeemed',
 						'label' => __( 'Recompensas canjeadas', 'haramara-core' ),
 						'value' => (int) $card['redeemed'],
+					),
+				),
+				'backFields'      => array(
+					array(
+						'key'           => 'notice',
+						'label'         => __( 'Aviso', 'haramara-core' ),
+						// Until the first notice the field says what it is
+						// for, and promises nothing.
+						'value'         => null !== $notice ? $notice['es'] : __( 'Aquí llegan los avisos de Haramara.', 'haramara-core' ),
+						// The whole notification IS the notice: iOS replaces
+						// %@ with the field's new value.
+						'changeMessage' => '%@',
 					),
 				),
 			),

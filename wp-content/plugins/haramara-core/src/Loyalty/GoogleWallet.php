@@ -16,6 +16,12 @@
  *  - Every stamp / redeem / undo (`haramara_loyalty_card_updated`) rewrites
  *    the object, so the pass in the phone shows the new count. Silently, like
  *    the Apple pass: no lock-screen notification is requested.
+ *  - A notice (Notices) is added to each saved pass with `addMessage` as a
+ *    TEXT_AND_NOTIFY message: text on the pass's details screen plus an
+ *    Android notification. Google allows three such notifications per pass
+ *    in 24 hours. The object itself also carries the notice in force as a
+ *    plain message, because every rewrite REPLACES the object: without it
+ *    the next stamp would wipe the notice off the pass.
  *
  * Content policy (PRODUCT.md), as on every other surface: with no goal set
  * the pass shows the stamp count and nothing else — no reward line, no
@@ -43,7 +49,9 @@
  * Shapes follow Google's published API (discovery document revision 20261218
  * and the loyalty-card guides, read December 2026):
  * https://developers.google.com/wallet/retail/loyalty-cards
- * NOTHING here has run against Google yet — see the runbook.
+ * NOTHING here has run against Google yet — see the runbook. That includes
+ * the notice path (`loyaltyobject.addmessage`, the `Message` type and the
+ * object's `messages[]`, read in the reference the same month).
  *
  * @package Haramara\Core
  */
@@ -127,6 +135,9 @@ final class GoogleWallet implements Bootable {
 			'link'    => 'Your card on the web',
 		),
 	);
+
+	/** Header of a notice on the pass: the house's name, as on the Apple pass. */
+	private const NOTICE_HEADER = 'Haramara';
 
 	/**
 	 * Hook the REST route and the card-change listener.
@@ -329,6 +340,160 @@ final class GoogleWallet implements Bootable {
 					delete_post_meta( $member_id, self::META_OBJECT ); // Google no longer has this object.
 				}
 			}
+		);
+	}
+
+	// ---------------------------------------------------------------------
+	// Notices.
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Add a notice to one batch of saved passes. Used by Notices for a
+	 * broadcast. Does nothing — and reports the channel finished — while the
+	 * integration has no credentials.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice   Notice being delivered.
+	 * @param int                               $after_id Only members with a larger post ID.
+	 * @param int                               $limit    Batch size.
+	 * @param float                             $deadline microtime() after which no new call is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	public function message_batch( array $notice, int $after_id, int $limit, float $deadline = 0.0 ): array {
+		$result = array(
+			'sent'    => 0,
+			'failed'  => 0,
+			'last_id' => $after_id,
+			'done'    => true,
+		);
+
+		$config = self::config();
+		if ( is_wp_error( $config ) ) {
+			return $result;
+		}
+
+		global $wpdb;
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- keyset pagination over one meta key; WP_Query cannot express `post_id > n` cheaply.
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id ASC LIMIT %d",
+				self::META_OBJECT,
+				$after_id,
+				$limit
+			)
+		);
+		if ( array() === $ids ) {
+			return $result;
+		}
+
+		$unreachable = 0;
+		$complete    = true;
+
+		foreach ( $ids as $id ) {
+			// Out of time: leave the rest for the next run. Always after at
+			// least one card, so every call moves the cursor.
+			if ( $deadline > 0 && $result['last_id'] > $after_id && microtime( true ) >= $deadline ) {
+				$complete = false;
+				break;
+			}
+			$member_id         = (int) $id;
+			$result['last_id'] = $member_id;
+
+			// Three transport failures in a row means Google is unreachable
+			// from here: stop spending a timeout per card.
+			if ( $unreachable >= 3 ) {
+				++$result['failed'];
+				continue;
+			}
+
+			$status = $this->add_message( $notice, $member_id, $config );
+			if ( 200 === $status ) {
+				++$result['sent'];
+				$unreachable = 0;
+				continue;
+			}
+			++$result['failed'];
+			$unreachable = 0 === $status ? $unreachable + 1 : 0;
+		}
+
+		$result['done'] = $complete && count( $ids ) < $limit;
+
+		return $result;
+	}
+
+	/**
+	 * Add a notice to one card's saved pass. Used by Notices for a notice
+	 * sent to a single card.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice    Notice being delivered.
+	 * @param int                               $member_id Member post ID.
+	 * @return array{sent:int,failed:int}
+	 */
+	public function message_member( array $notice, int $member_id ): array {
+		$result = array(
+			'sent'   => 0,
+			'failed' => 0,
+		);
+
+		$config = self::config();
+		if ( is_wp_error( $config ) || $member_id <= 0 || ! get_post_meta( $member_id, self::META_OBJECT, true ) ) {
+			return $result;
+		}
+
+		if ( 200 === $this->add_message( $notice, $member_id, $config ) ) {
+			++$result['sent'];
+		} else {
+			++$result['failed'];
+		}
+		return $result;
+	}
+
+	/**
+	 * One `addMessage` call: the notice on this card's pass, with an Android
+	 * notification.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice    Notice being delivered.
+	 * @param int                               $member_id Member post ID.
+	 * @param GoogleConfig                      $config    API config.
+	 * @return int HTTP status, 0 when Google could not be reached.
+	 */
+	private function add_message( array $notice, int $member_id, array $config ): int {
+		$member_key = (string) get_post_meta( $member_id, Members::META_KEY, true );
+		if ( '' === $member_key ) {
+			return 404;
+		}
+
+		$response = $this->request(
+			'POST',
+			'/loyaltyObject/' . rawurlencode( self::object_id( $member_key, $config ) ) . '/addMessage',
+			array( 'message' => self::notice_message( $notice, true ) ),
+			$config
+		);
+
+		if ( 404 === $response['status'] ) {
+			delete_post_meta( $member_id, self::META_OBJECT ); // Google no longer has this object.
+		}
+		return $response['status'];
+	}
+
+	/**
+	 * A notice as a Google Wallet `Message`.
+	 *
+	 * Sent through `addMessage` it notifies (TEXT_AND_NOTIFY). On the object
+	 * itself it is plain TEXT: the object is rewritten at every stamp, and a
+	 * stamp must never announce an old notice again. Same id both ways.
+	 *
+	 * Public and static so the shape can be inspected without credentials.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice Notice.
+	 * @param bool                              $notify Ask Google to notify the phone.
+	 * @return array<string,mixed>
+	 */
+	public static function notice_message( array $notice, bool $notify ): array {
+		return array(
+			'id'            => 'hm-notice-' . $notice['id'],
+			'header'        => self::NOTICE_HEADER,
+			'body'          => $notice['es'],
+			'localizedBody' => self::localized_pair( $notice['es'], $notice['en'] ),
+			'messageType'   => $notify ? 'TEXT_AND_NOTIFY' : 'TEXT',
 		);
 	}
 
@@ -572,6 +737,14 @@ final class GoogleWallet implements Bootable {
 			'body'            => $how_es,
 			'localizedBody'   => self::localized_pair( $how_es, $how_en ),
 		);
+
+		// The notice in force rides on the object, or the replace (PUT) that
+		// follows the next stamp would take it off the pass. Plain TEXT: only
+		// addMessage announces a notice (see notice_message()).
+		$notice = Notices::for_member_key( (string) $card['memberKey'] );
+		if ( null !== $notice ) {
+			$object['messages'] = array( self::notice_message( $notice, false ) );
+		}
 
 		return $object;
 	}
