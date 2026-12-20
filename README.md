@@ -93,8 +93,20 @@ manual activation step.
 ### Loyalty + Apple Wallet
 
 - **Members** — anonymous device-registered members in a hidden CPT with
-  HMAC-signed card tokens. The API counts stamps and redemptions only —
-  reward mechanics are deliberately not encoded anywhere.
+  HMAC-signed card tokens. Every stamp / redeem / undo lands in a ledger
+  table with who applied it.
+- **Web card** — `/lealtad` (and `/en/lealtad`) is the live card: a guest
+  scans the QR poster at the bar, taps "Crear mi tarjeta", and gets the QR,
+  the counters and the "Agregar a Apple Wallet" button with nothing to
+  install. The page HTML is the same for everyone (cache-safe); the card is
+  drawn in the browser from the token-authenticated, no-store routes. Its QR
+  encodes the card link (`…/lealtad/#card=<token>`), so a signed-in team
+  member can scan it with any phone camera and stamp it right on that page.
+- **Reward rule** — an owner setting (Haramara → Ajustes → Lealtad). At 0 the
+  API only counts and no surface promises a reward; with a goal, a redeem
+  spends that many stamps.
+- **wp-admin** — Haramara → Lealtad: counts, a card lookup that stamps and
+  redeems, and the print-ready QR poster for the bar.
 - **Wallet pass (Phase 1)** — a signed `.pkpass` store card served by the
   plugin (`GET /app/loyalty/wallet-pass?token=`), gated by four
   `HARAMARA_WALLET_*` wp-config constants. Unconfigured installs answer 503
@@ -127,7 +139,7 @@ manual activation step.
 | Area | Routes |
 | --- | --- |
 | Public app | `/app/config` · `/app/orders/{id}` (+push-token) · `/pickup-dates` · `/availability` |
-| Loyalty | `/app/loyalty/{register,card,wallet-pass}` · `/pos/loyalty/{stamp,redeem}` |
+| Loyalty | `/app/loyalty/{register,card,qr,wallet-pass}` · `/pos/loyalty/{stamp,redeem,undo}` |
 | POS (staff) | `/pos/{board,queue,summary,products,walk-in,push-token}` · `/pos/orders/{id}/{accept,transition}` · `/pos/products/{id}/stock` · `/pos/withdrawals` · `/pos/employees` |
 | PassKit Web Service | `/wallet/v1/devices/…/registrations/…` · `/wallet/v1/passes/…` · `/wallet/v1/log` |
 

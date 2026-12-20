@@ -680,6 +680,359 @@ p.has-md-font-size {
 }
 
 /* -------------------------------------------------------------------------
+ * 9b. Lealtad — the live card
+ *
+ * Drawn by haramara-core's loyalty.js inside the [haramara_lealtad] shell.
+ * Same grammar as the rest of the house: the counters are carta rows with
+ * dotted leaders, structure is hairlines, nothing is boxed. The one plate is
+ * the QR itself — bone under noche, because a scanner needs dark on light.
+ * Brass is light: the stamp count, each stamp once it is lit, the one action.
+ * ---------------------------------------------------------------------- */
+
+.hm-tarjeta {
+	margin-top: var(--wp--preset--spacing--lg);
+	margin-bottom: var(--wp--preset--spacing--xl);
+	/* Hold the place while the card loads, so the page does not jump. */
+	min-height: 9rem;
+}
+
+/* A returning guest's card is on its way: hold roughly its height. */
+.hm-tarjeta.is-esperando {
+	min-height: 36rem;
+}
+
+@media (min-width: 782px) {
+	.hm-tarjeta.is-esperando {
+		min-height: 22rem;
+	}
+}
+
+/* Views take focus when a tap swaps them in; they are not controls. */
+.hm-tarjeta [tabindex="-1"]:focus {
+	outline: none;
+}
+
+.hm-tarjeta p,
+.hm-tarjeta figure,
+.hm-tarjeta dl,
+.hm-tarjeta ol {
+	margin: 0;
+}
+
+.hm-tarjeta__nota,
+.hm-tarjeta__hint,
+.hm-tarjeta__qr figcaption {
+	font-size: calc(var(--wp--preset--font-size--sm) * 1.5);
+	color: var(--wp--preset--color--smoke);
+}
+
+.hm-tarjeta__lede {
+	font-size: var(--wp--preset--font-size--md);
+	font-weight: 340;
+	color: var(--wp--preset--color--limestone);
+	max-width: 40ch;
+}
+
+.hm-tarjeta__lede + .hm-tarjeta__lede {
+	margin-top: var(--wp--preset--spacing--xs);
+}
+
+.hm-tarjeta__titulo {
+	margin: 0 0 var(--wp--preset--spacing--xs);
+	font-family: var(--wp--preset--font-family--display);
+	font-size: var(--wp--preset--font-size--xl);
+	font-weight: 400;
+	line-height: 1.18;
+	letter-spacing: 0.02em;
+	color: var(--wp--preset--color--bone);
+	text-wrap: balance;
+}
+
+.hm-tarjeta__meta {
+	font-size: var(--wp--preset--font-size--sm);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--wp--preset--color--smoke);
+}
+
+/* QR beside the counters from tablet up; stacked, QR first, on a phone. */
+.hm-tarjeta__cuerpo {
+	display: grid;
+	gap: var(--wp--preset--spacing--lg);
+}
+
+.hm-tarjeta__qr img {
+	display: block;
+	width: min(100%, 19rem);
+	height: auto;
+	aspect-ratio: 1;
+	background: var(--wp--preset--color--bone);
+}
+
+.hm-tarjeta__qr figcaption {
+	margin-top: var(--wp--preset--spacing--xs);
+	font-style: italic;
+	text-wrap: balance;
+}
+
+@media (min-width: 782px) {
+	.hm-tarjeta__cuerpo {
+		grid-template-columns: 15rem minmax(0, 1fr);
+		gap: var(--wp--preset--spacing--xl);
+		align-items: start;
+	}
+}
+
+/* Counters: carta rows under one opening hairline. */
+.hm-tarjeta__filas {
+	border-top: 1px solid var(--wp--custom--hairline);
+}
+
+.hm-tarjeta__card--barra .hm-tarjeta__filas {
+	margin-top: var(--wp--preset--spacing--md);
+}
+
+.hm-tarjeta__fila {
+	border-bottom: 1px solid var(--wp--custom--hairline);
+}
+
+.hm-tarjeta__fila .hm-carta__name {
+	font-weight: 380;
+	color: var(--wp--preset--color--limestone);
+}
+
+.hm-tarjeta__fila .hm-carta__price {
+	color: var(--wp--preset--color--bone);
+}
+
+/* The stamp count is the line the eye should land on. */
+.hm-tarjeta__filas > .hm-tarjeta__fila:first-child {
+	align-items: baseline;
+	padding-top: var(--wp--preset--spacing--sm);
+}
+
+.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__name {
+	font-weight: 460;
+	color: var(--wp--preset--color--bone);
+}
+
+.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__price {
+	font-family: var(--wp--preset--font-family--display);
+	font-size: var(--wp--preset--font-size--xl);
+	line-height: 1;
+	color: var(--wp--preset--color--brass);
+}
+
+.hm-tarjeta__filas > .hm-tarjeta__fila:first-child .hm-carta__leader {
+	align-self: baseline;
+	transform: none;
+}
+
+.hm-tarjeta__fila--lista .hm-carta__price {
+	color: var(--wp--preset--color--brass);
+}
+
+/* The owner's reward text can run long. Where it does not fit beside its
+ * label it drops to a line of its own, seated right, and the leader runs
+ * out to the edge above it. */
+.hm-tarjeta__fila--premio {
+	flex-wrap: wrap;
+	align-items: baseline;
+	row-gap: 0.15rem;
+}
+
+.hm-tarjeta__fila--premio .hm-carta__name {
+	white-space: nowrap;
+}
+
+.hm-tarjeta__fila--premio .hm-carta__leader {
+	align-self: baseline;
+	transform: none;
+	min-width: 1.25rem;
+}
+
+.hm-tarjeta__fila--premio .hm-carta__price {
+	flex: 0 1 auto;
+	max-width: 100%;
+	margin-left: auto;
+	white-space: normal;
+	text-align: right;
+}
+
+/* One square per stamp toward the reward; a lit one is brass. */
+.hm-tarjeta__sellos {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.55rem;
+	padding: var(--wp--preset--spacing--sm) 0;
+	list-style: none;
+	border-bottom: 1px solid var(--wp--custom--hairline);
+}
+
+.hm-tarjeta__sellos li {
+	width: 1.15rem;
+	height: 1.15rem;
+	border: 1px solid rgba(200, 165, 102, 0.5);
+}
+
+.hm-tarjeta__sellos li.is-on {
+	background: var(--wp--preset--color--brass);
+	border-color: var(--wp--preset--color--brass);
+}
+
+/* The one authored moment: a stamp just landed, and its square catches. */
+.hm-tarjeta__sellos li.is-new {
+	animation: hm-encender 1600ms var(--wp--custom--easing--standard) both;
+}
+
+.hm-tarjeta__fila--nueva .hm-carta__price {
+	animation: hm-encender-cifra 1600ms var(--wp--custom--easing--standard) both;
+}
+
+@keyframes hm-encender {
+	0% {
+		background: transparent;
+		border-color: rgba(200, 165, 102, 0.5);
+		box-shadow: 0 0 0 0 rgba(224, 196, 141, 0);
+	}
+
+	30% {
+		background: var(--wp--preset--color--brass-soft);
+		border-color: var(--wp--preset--color--brass-soft);
+		box-shadow: 0 6px 26px 2px rgba(224, 196, 141, 0.5);
+	}
+
+	100% {
+		background: var(--wp--preset--color--brass);
+		border-color: var(--wp--preset--color--brass);
+		box-shadow: 0 6px 26px 2px rgba(224, 196, 141, 0);
+	}
+}
+
+@keyframes hm-encender-cifra {
+	0% {
+		opacity: 0.35;
+		filter: blur(3px);
+	}
+
+	30% {
+		opacity: 1;
+		filter: blur(0);
+		color: var(--wp--preset--color--brass-soft);
+	}
+
+	100% {
+		color: var(--wp--preset--color--brass);
+	}
+}
+
+.hm-tarjeta__lista {
+	padding-top: var(--wp--preset--spacing--sm);
+	font-size: var(--wp--preset--font-size--md);
+	color: var(--wp--preset--color--brass);
+	text-wrap: balance;
+}
+
+.hm-tarjeta__regla {
+	padding-top: var(--wp--preset--spacing--sm);
+}
+
+/* Actions: each one a control with the line that says what it does. */
+.hm-tarjeta__acciones {
+	display: grid;
+	gap: var(--wp--preset--spacing--md);
+	margin-top: var(--wp--preset--spacing--md);
+}
+
+.hm-tarjeta__hint {
+	margin-top: var(--wp--preset--spacing--xs);
+	max-width: 46ch;
+}
+
+/* The team's way in, under a guest's choice: present, never competing. */
+.hm-tarjeta__equipo {
+	margin-top: var(--wp--preset--spacing--md);
+}
+
+.hm-tarjeta__equipo a {
+	color: var(--wp--preset--color--smoke);
+}
+
+.hm-tarjeta__equipo a:hover,
+.hm-tarjeta__equipo a:focus {
+	color: var(--wp--preset--color--brass-soft);
+}
+
+/* Built by script, so it carries no is-layout-flex: lay it out here. */
+.hm-tarjeta__botones {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wp--preset--spacing--sm) var(--wp--preset--spacing--md);
+	margin-top: var(--wp--preset--spacing--md);
+}
+
+.hm-tarjeta__card--barra .hm-tarjeta__botones {
+	margin-top: var(--wp--preset--spacing--lg);
+}
+
+.hm-tarjeta__deshacer {
+	margin-top: var(--wp--preset--spacing--md);
+}
+
+.hm-tarjeta button.wp-block-button__link {
+	cursor: pointer;
+}
+
+.hm-tarjeta button.wp-block-button__link:disabled {
+	opacity: 0.42;
+	cursor: not-allowed;
+}
+
+/* A disabled control does not answer the pointer. */
+.hm-tarjeta .wp-block-button:not(.is-style-solid):not(.is-style-link-underline) button.wp-block-button__link:disabled:hover {
+	background: transparent;
+	color: var(--wp--preset--color--brass);
+}
+
+.hm-tarjeta .wp-block-button.is-style-solid button.wp-block-button__link:disabled:hover {
+	background: var(--wp--preset--color--brass);
+}
+
+/* On a phone the boxed actions span the column: a thumb-wide target. */
+@media (max-width: 599px) {
+	.hm-tarjeta .wp-block-button:not(.is-style-link-underline) {
+		width: 100%;
+	}
+
+	.hm-tarjeta .wp-block-button:not(.is-style-link-underline) .wp-block-button__link {
+		display: block;
+		width: 100%;
+		text-align: center;
+	}
+}
+
+/* Always present, so a message arriving never shifts the page. */
+.hm-tarjeta__status {
+	min-height: 1.65em;
+	margin-top: var(--wp--preset--spacing--md);
+	font-size: calc(var(--wp--preset--font-size--sm) * 1.5);
+	color: var(--wp--preset--color--bone);
+}
+
+.hm-lealtad__nota {
+	max-width: 46ch;
+	color: var(--wp--preset--color--smoke);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hm-tarjeta__sellos li.is-new,
+	.hm-tarjeta__fila--nueva .hm-carta__price {
+		animation: none;
+	}
+}
+
+/* -------------------------------------------------------------------------
  * 10. Page scaffolding — heads, bands, archives, entries
  * ---------------------------------------------------------------------- */
 

@@ -36,6 +36,9 @@ final class Activator {
 	/** Open tabs (cuentas abiertas) basename (prefix added at runtime). Mirrored by Ordering\Tabs. */
 	public const TABS_TABLE = 'haramara_pos_tabs';
 
+	/** Loyalty ledger basename (prefix added at runtime). Mirrored by Loyalty\Members. */
+	public const LOYALTY_LOG_TABLE = 'haramara_loyalty_log';
+
 	/**
 	 * Schema generation. Bump when create_tables() changes so maybe_upgrade()
 	 * re-runs dbDelta on already-active installs (deploys never fire the
@@ -47,9 +50,10 @@ final class Activator {
 	 * event ledger (created together: cash drops are events that the shift's
 	 * expected-cash math subtracts, so the two tables are one feature);
 	 * version 6 adds the CFDI invoices table (Fiscal\Invoices owns its schema);
-	 * version 7 adds the open-tabs (cuentas abiertas) table.
+	 * version 7 adds the open-tabs (cuentas abiertas) table; version 8 adds
+	 * the loyalty ledger (one row per stamp / redeem / undo).
 	 */
-	public const DB_VERSION = 7;
+	public const DB_VERSION = 8;
 
 	/** Option that records the schema generation currently installed. */
 	private const DB_VERSION_OPTION = 'haramara_db_version';
@@ -312,6 +316,28 @@ final class Activator {
 			PRIMARY KEY  (id),
 			KEY status (status),
 			KEY opened_at (opened_at)
+		) {$charset_collate};";
+
+		dbDelta( $sql );
+
+		// Loyalty ledger: one row per stamp / redeem / undo, with who applied
+		// it. The card stays anonymous — this attributes the STAFF side only.
+		// Business records (a redeem is free product): never pruned.
+		// Timestamps are café-local, like the other operations tables.
+		$loyalty_log = $wpdb->prefix . self::LOYALTY_LOG_TABLE;
+
+		$sql = "CREATE TABLE {$loyalty_log} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			created_at DATETIME NOT NULL,
+			member_id BIGINT UNSIGNED NOT NULL,
+			action VARCHAR(10) NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			operator_key VARCHAR(32) NOT NULL DEFAULT '',
+			operator_name VARCHAR(80) NOT NULL DEFAULT '',
+			PRIMARY KEY  (id),
+			KEY created_at (created_at),
+			KEY action_created (action, created_at),
+			KEY member_id (member_id)
 		) {$charset_collate};";
 
 		dbDelta( $sql );

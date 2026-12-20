@@ -460,6 +460,18 @@ final class WalletWebService implements Bootable {
 	}
 
 	/**
+	 * How many device registrations exist — the passes currently installed in
+	 * Apple Wallet (a pass on two devices counts twice).
+	 */
+	public static function device_count(): int {
+		global $wpdb;
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- custom table, name from a constant.
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+	}
+
+	/**
 	 * Prefixed registrations table name.
 	 */
 	private static function table(): string {

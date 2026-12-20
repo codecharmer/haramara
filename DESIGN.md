@@ -230,6 +230,9 @@ One component, three states. Transparent (`hm-header--transparent`): fixed, a to
 ### Evento Row
 `hm-evento`: a 3.6rem date column (Italiana XL brass, spanning two rows) beside a bone title (460) and a small smoke detail line, hairline-ruled below, M vertical padding. Used for events and loyalty steps.
 
+### Loyalty Card (`hm-tarjeta`)
+The live card on `/lealtad`, drawn by script inside a shell that is identical for every visitor. No box, no fill: the one plate is the QR itself — bone under noche modules, because a scanner needs dark on light (up to 19rem wide on a phone, a 15rem column beside the counters from 782px). The counters are carta rows under an opening hairline — "Sellos" leads, its figure in brass Italiana XL at the end of the dotted leader; the rest in bone. When the owner sets a goal, one 1.15rem square per stamp sits under that row: a hairline of brass at 0.5 alpha until it is earned, solid brass after. The single authored moment is a stamp landing while the card is open — its square catches (soft-brass flash settling to brass, 1600ms on the standard easing; removed under reduced motion). The owner's reward text is a carta row that drops to its own right-seated line where it does not fit. One solid-brass action per state ("Crear mi tarjeta", "Agregar a Apple Wallet", the bar's "Poner sello"); everything else is ghost or link-underline, and boxed actions span the column below 600px. A status line is always present between counters and actions so a message never shifts the page.
+
 ### Voice (`hm-voz`)
 Statement lines in Italiana at XL, 1.18 line-height, bone, balanced wrapping — the café speaking in first person between sections.
 
