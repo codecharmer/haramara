@@ -74,6 +74,7 @@ final class Settings implements Bootable {
 		$seo       = Options::group( Options::SEO );
 		$employees = Options::group( Options::EMPLOYEES );
 		$pos       = Options::group( Options::POS );
+		$loyalty   = Options::group( Options::LOYALTY );
 
 		$tabs   = array(
 			'business'  => __( 'Negocio', 'haramara-core' ),
@@ -82,6 +83,7 @@ final class Settings implements Bootable {
 			'seo'       => __( 'SEO', 'haramara-core' ),
 			'employees' => __( 'Empleados', 'haramara-core' ),
 			'pos'       => __( 'POS', 'haramara-core' ),
+			'loyalty'   => __( 'Lealtad', 'haramara-core' ),
 		);
 		$active = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'business'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- presentational tab.
 		if ( ! isset( $tabs[ $active ] ) ) {
@@ -123,6 +125,9 @@ final class Settings implements Bootable {
 				</div>
 				<div class="haramara-tab-panel" data-haramara-panel="pos" <?php echo 'pos' === $active ? '' : 'hidden'; ?>>
 					<?php $this->render_pos( $pos ); ?>
+				</div>
+				<div class="haramara-tab-panel" data-haramara-panel="loyalty" <?php echo 'loyalty' === $active ? '' : 'hidden'; ?>>
+					<?php $this->render_loyalty( $loyalty ); ?>
 				</div>
 
 				<?php submit_button( __( 'Guardar cambios', 'haramara-core' ) ); ?>
@@ -471,6 +476,26 @@ final class Settings implements Bootable {
 		echo '</td></tr>';
 
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * The reward rule. Everything here is the owner's decision and is shown to
+	 * guests verbatim — nothing is promised while the goal is 0.
+	 *
+	 * @param array<string,mixed> $v Stored loyalty option group.
+	 */
+	private function render_loyalty( array $v ): void {
+		$g = Options::LOYALTY;
+
+		echo '<p class="description">' . esc_html__( 'La regla del programa. Mientras «Sellos para una recompensa» sea 0, la tarjeta solo cuenta sellos y ninguna pantalla promete nada. Al definirla, la tarjeta muestra el avance y cada canje descuenta esos sellos.', 'haramara-core' ) . '</p>';
+		echo '<table class="form-table" role="presentation"><tbody>';
+		$this->number_row( $g, 'goal', __( 'Sellos para una recompensa', 'haramara-core' ), $v, 0 );
+		$this->text_row( $g, 'reward_es', __( 'Recompensa (español)', 'haramara-core' ), $v );
+		$this->text_row( $g, 'reward_en', __( 'Recompensa (inglés)', 'haramara-core' ), $v );
+		$this->text_row( $g, 'rule_es', __( 'Cómo se gana un sello (español)', 'haramara-core' ), $v );
+		$this->text_row( $g, 'rule_en', __( 'Cómo se gana un sello (inglés)', 'haramara-core' ), $v );
+		echo '</tbody></table>';
+		echo '<p class="description">' . esc_html__( 'Ejemplos: recompensa «Un filtrado de la casa»; regla «Un sello por visita con consumo». Se publican tal cual en la tarjeta. Un cambio tarda hasta cinco minutos en verse.', 'haramara-core' ) . '</p>';
 	}
 
 	/* ---------------------------------------------------------------------- */

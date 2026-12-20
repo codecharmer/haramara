@@ -18,8 +18,13 @@ import { ApiError } from '@haramara/api-client';
 import { usePosApi } from '../../lib/auth';
 import { color, radius, space, type } from '../../lib/theme';
 
-/** Signed card tokens are `key.hmac` — reject anything else before the API. */
-const TOKEN_SHAPE = /^[a-z0-9]{8,64}\.[0-9a-f]{64}$/;
+/**
+ * Signed card tokens are `key.hmac`. The app and the Wallet pass carry the
+ * token bare; the web card's QR carries it inside the card link
+ * (`…/lealtad/#card=<token>`), so any phone camera can open it. Pull the token
+ * out of either form and reject anything else before the API.
+ */
+const TOKEN_IN_SCAN = /[a-z0-9]{8,64}\.[0-9a-f]{64}/;
 
 type Phase =
 	| { kind: 'scanning' }
@@ -40,8 +45,8 @@ export default function LoyaltyScanScreen() {
 
 	const lookUp = useCallback(
 		async (raw: string) => {
-			const token = raw.trim();
-			if (!TOKEN_SHAPE.test(token)) {
+			const token = TOKEN_IN_SCAN.exec(raw.trim())?.[0] ?? '';
+			if (token === '') {
 				setPhase({ kind: 'error', message: 'Ese código no es una tarjeta de lealtad de Haramara.' });
 				return;
 			}

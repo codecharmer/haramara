@@ -127,6 +127,9 @@ final class AppRoutes implements Bootable {
 				// Whether this server can sign Apple Wallet loyalty passes; the
 				// app hides the "Agregar a Apple Wallet" button when false.
 				'wallet_pass'     => WalletPass::configured(),
+				// The owner's reward rule (Ajustes → Lealtad). goal 0 = no rule
+				// announced: clients show plain counters and promise nothing.
+				'loyalty'         => Options::loyalty(),
 				/**
 				 * Filter the minimum app version the API still supports. Bumping
 				 * it lets the app force an upgrade prompt without a server error.

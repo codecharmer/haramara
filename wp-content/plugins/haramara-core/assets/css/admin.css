@@ -514,3 +514,117 @@
 		grid-template-columns: repeat(2, 1fr);
 	}
 }
+
+/* --- Lealtad --------------------------------------------------------------- */
+
+.haramara-loyalty .haramara-grid {
+	grid-template-columns: 3fr 2fr;
+}
+
+@media (max-width: 960px) {
+	.haramara-loyalty .haramara-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.haramara-loyalty .haramara-list li {
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	align-items: baseline;
+}
+
+.haramara-loyalty__lookup {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin: 0.75em 0;
+}
+
+.haramara-loyalty__lookup .regular-text {
+	flex: 1 1 16em;
+	max-width: 100%;
+}
+
+.haramara-loyalty__video[hidden] {
+	display: none;
+}
+
+.haramara-loyalty__video {
+	display: block;
+	width: 100%;
+	max-width: 420px;
+	margin: 0.5em 0 1em;
+	border-radius: var(--pf-radius);
+	background: var(--pf-crust);
+}
+
+.haramara-loyalty__card {
+	margin-top: 0.75em;
+	padding: 16px 18px;
+	background: var(--pf-masa);
+	border: 1px solid var(--pf-border);
+	border-radius: var(--pf-radius);
+}
+
+.haramara-loyalty__figures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 28px;
+}
+
+.haramara-loyalty__figure {
+	display: flex;
+	flex-direction: column;
+}
+
+.haramara-loyalty__figure strong {
+	font-size: 28px;
+	line-height: 1.1;
+	color: var(--pf-crust);
+}
+
+.haramara-loyalty__figure span {
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--pf-stone);
+}
+
+.haramara-loyalty__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+	margin: 1em 0 0;
+}
+
+.haramara-loyalty__note {
+	margin: 0.75em 0 0;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-loyalty__error {
+	margin: 0.5em 0;
+	font-weight: 600;
+	color: var(--pf-clay-deep);
+}
+
+.haramara-loyalty__poster {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	align-items: center;
+}
+
+.haramara-loyalty__poster-qr {
+	flex: 0 0 180px;
+}
+
+.haramara-loyalty__poster-qr svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--pf-border);
+}

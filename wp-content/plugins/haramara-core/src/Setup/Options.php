@@ -30,6 +30,7 @@ final class Options implements Bootable {
 	public const SEO       = 'haramara_seo';
 	public const EMPLOYEES = 'haramara_employees';
 	public const POS       = 'haramara_pos';
+	public const LOYALTY   = 'haramara_loyalty';
 
 	/** Hard ceiling for the employee-name list (POS picker stays scannable). */
 	private const MAX_EMPLOYEES = 50;
@@ -49,6 +50,7 @@ final class Options implements Bootable {
 			self::SEO       => array( $this, 'sanitize_seo' ),
 			self::EMPLOYEES => array( $this, 'sanitize_employees' ),
 			self::POS       => array( $this, 'sanitize_pos' ),
+			self::LOYALTY   => array( $this, 'sanitize_loyalty' ),
 		);
 		foreach ( $groups as $name => $sanitizer ) {
 			register_setting(
@@ -143,6 +145,18 @@ final class Options implements Bootable {
 				// Ships OFF everywhere; the owner flips it where table service
 				// is real. The shift close refuses to close over open tabs.
 				'open_tabs'               => false,
+			),
+			// Lealtad Haramara (Loyalty\*). The reward mechanics are the owner's
+			// call and are NOT a decided product fact yet (PRODUCT.md): goal 0
+			// means "no rule announced" — the card then shows plain counters
+			// and no surface promises a reward. Once goal > 0 the card shows
+			// progress toward it and a redeem spends that many stamps.
+			self::LOYALTY   => array(
+				'goal'      => 0,
+				'reward_es' => '',
+				'reward_en' => '',
+				'rule_es'   => '',
+				'rule_en'   => '',
 			),
 		);
 	}
@@ -254,6 +268,22 @@ final class Options implements Bootable {
 	/** @return array<string,mixed> */
 	public static function pos(): array {
 		return self::group( self::POS );
+	}
+
+	/**
+	 * Loyalty-program rules, normalized.
+	 *
+	 * @return array{goal:int,reward_es:string,reward_en:string,rule_es:string,rule_en:string}
+	 */
+	public static function loyalty(): array {
+		$raw = self::group( self::LOYALTY );
+		return array(
+			'goal'      => max( 0, (int) ( $raw['goal'] ?? 0 ) ),
+			'reward_es' => (string) ( $raw['reward_es'] ?? '' ),
+			'reward_en' => (string) ( $raw['reward_en'] ?? '' ),
+			'rule_es'   => (string) ( $raw['rule_es'] ?? '' ),
+			'rule_en'   => (string) ( $raw['rule_en'] ?? '' ),
+		);
 	}
 
 	/** Convenience single-value getter. */
@@ -421,6 +451,29 @@ final class Options implements Bootable {
 			'discount_supervisor_pct' => max( 0, min( 100, (int) ( $value['discount_supervisor_pct'] ?? 15 ) ) ),
 			'open_tabs'               => ! empty( $value['open_tabs'] ),
 		);
+	}
+
+	/**
+	 * Sanitize the loyalty-rule option group.
+	 *
+	 * @param mixed $value Raw option value.
+	 * @return array<string,mixed>
+	 */
+	public function sanitize_loyalty( mixed $value ): array {
+		if ( ! is_array( $value ) ) {
+			// Absent from the submitted form (an older cached copy of the
+			// settings screen): keep what is stored rather than erase the rule.
+			$stored = get_option( self::LOYALTY, array() );
+			return is_array( $stored ) ? $stored : array();
+		}
+		$out = array(
+			// 0 = no rule announced. 50 is a sanity ceiling, not a product rule.
+			'goal' => min( 50, max( 0, (int) ( $value['goal'] ?? 0 ) ) ),
+		);
+		foreach ( array( 'reward_es', 'reward_en', 'rule_es', 'rule_en' ) as $key ) {
+			$out[ $key ] = mb_substr( sanitize_text_field( (string) ( $value[ $key ] ?? '' ) ), 0, 120 );
+		}
+		return $out;
 	}
 
 	/**

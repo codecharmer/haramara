@@ -80,6 +80,7 @@ final class Plugin {
 
 			// Lealtad Haramara (QR members, stamps).
 			Loyalty\Members::class,
+			Loyalty\CardPage::class,
 			Loyalty\WalletPass::class,
 			Loyalty\WalletWebService::class,
 
@@ -102,6 +103,7 @@ final class Plugin {
 			Admin\ProductionCalendar::class,
 			Admin\Reports::class,
 			Admin\Payments::class,
+			Admin\Loyalty::class,
 		);
 	}
 

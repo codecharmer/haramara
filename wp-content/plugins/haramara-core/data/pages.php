@@ -90,7 +90,7 @@ return array(
 		'is_front'         => false,
 		'content'          => '<!-- wp:pattern {"slug":"haramara/lealtad"} /-->',
 		'seo_short'        => 'Lealtad Haramara: tu QR, tus sellos, tus canjes.',
-		'meta_description' => 'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu cuenta en un minuto.',
+		'meta_description' => 'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu tarjeta en un toque.',
 	),
 
 	array(

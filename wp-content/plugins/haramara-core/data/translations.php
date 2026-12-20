@@ -181,16 +181,17 @@ return array(
 	'Apartar lugar por WhatsApp'                           => 'Reserve a spot on WhatsApp',
 
 	/* ------------------------------------------------------ Lealtad page */
+	// The card itself (Loyalty\CardPage) is drawn by script after this
+	// dictionary has run, so its strings are authored per language in PHP,
+	// not here. Only the page's static copy needs pairs.
 	'Cada visita deja huella.'                             => 'Every visit leaves a mark.',
-	'Lealtad Haramara vive en un código QR, no en una tarjeta que se pierde. Tu cuenta guarda tus sellos y tus canjes; la barra hace el resto.' => 'Haramara Loyalty lives in a QR code, not on a card that gets lost. Your account keeps your stamps and redemptions; the bar does the rest.',
-	'Crea tu cuenta'                                       => 'Create your account',
-	'Un minuto, desde el teléfono. Tu QR aparece en tu cuenta.' => 'One minute, from your phone. Your QR appears in your account.',
+	'Lealtad Haramara vive en un código QR, no en una tarjeta que se pierde. Tu tarjeta guarda tus sellos y tus canjes; la barra hace el resto.' => 'Haramara Loyalty lives in a QR code, not on a card that gets lost. Your card keeps your stamps and redemptions; the bar does the rest.',
+	'Crea tu tarjeta'                                      => 'Create your card',
+	'Un toque, desde el teléfono. Sin cuenta, sin contraseña, sin apps que instalar.' => 'One tap, from your phone. No account, no password, no app to install.',
 	'Muestra tu QR en barra'                               => 'Show your QR at the bar',
-	'Cada visita suma. Sin apps que instalar, sin fricción.' => 'Every visit counts. No apps to install, no friction.',
+	'Desde esta página o, en iPhone, desde Apple Wallet. Cada visita suma.' => 'From this page or, on iPhone, from Apple Wallet. Every visit counts.',
 	'Canjea cuando toque'                                  => 'Redeem when it’s time',
-	'Tus recompensas se aplican en barra, directamente desde tu cuenta.' => 'Your rewards are applied at the bar, straight from your account.',
-	'Crear mi cuenta'                                      => 'Create my account',
-	'Ya tengo cuenta'                                      => 'I already have an account',
+	'Tus recompensas se aplican en barra, directamente desde tu tarjeta.' => 'Your rewards are applied at the bar, straight from your card.',
 
 	/* ---------------------------------------------------- Visítanos page */
 
@@ -262,6 +263,9 @@ return array(
 	'Eventos del mes en la barra de Haramara.'             => 'This month’s events at the Haramara bar.',
 	'Lo que pasa este mes en la barra de Haramara, Cuernavaca. Cupos limitados; aparta por WhatsApp.' => 'What is happening this month at the Haramara bar, Cuernavaca. Limited spots; reserve on WhatsApp.',
 	'Lealtad Haramara: tu QR, tus sellos, tus canjes.'     => 'Haramara Loyalty: your QR, your stamps, your redemptions.',
+	'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu tarjeta en un toque.' => 'Haramara Loyalty lives in a QR code: every visit counts and rewards are applied at the bar. Create your card in one tap.',
+	// Pre-web-card description: installs seeded before the card page keep it
+	// in post meta until their pages are re-seeded.
 	'Lealtad Haramara vive en un código QR: cada visita suma y los canjes se aplican en barra. Crea tu cuenta en un minuto.' => 'Haramara Loyalty lives in a QR code: every visit counts and rewards are applied at the bar. Create your account in one minute.',
 	'Dónde está Haramara y cuándo abre.'                   => 'Where Haramara is, and when it opens.',
 	'Haramara: Tulipán 302, esq. Hule, Col. Delicias, Cuernavaca. Miércoles a lunes de 8:00 a 20:00; martes descansamos. WhatsApp 777 136 2228.' => 'Haramara: Tulipán 302, corner of Hule, Col. Delicias, Cuernavaca. Wednesday to Monday, 8:00 to 20:00; on Tuesdays we rest. WhatsApp 777 136 2228.',

@@ -3,8 +3,8 @@
  * Title: Lealtad — Cada visita deja huella
  * Slug: haramara/lealtad
  * Categories: haramara-page
- * Description: Presentación del programa de lealtad con QR: cómo funciona en tres momentos y acceso a la cuenta.
- * Keywords: lealtad, recompensas, qr, cuenta, sellos
+ * Description: La tarjeta de lealtad en vivo (QR, sellos, Apple Wallet) y cómo funciona en tres momentos. Es la página a la que lleva el cartel de la barra.
+ * Keywords: lealtad, recompensas, qr, tarjeta, sellos, wallet
  * Viewport Width: 1100
  */
 ?>
@@ -13,8 +13,12 @@
 <p class="hm-voz">Cada visita deja huella.</p>
 <!-- /wp:paragraph -->
 
-<!-- wp:paragraph -->
-<p>Lealtad Haramara vive en un código QR, no en una tarjeta que se pierde. Tu cuenta guarda tus sellos y tus canjes; la barra hace el resto.</p>
+<!-- wp:shortcode -->
+[haramara_lealtad]
+<!-- /wp:shortcode -->
+
+<!-- wp:paragraph {"className":"hm-lealtad__nota"} -->
+<p class="hm-lealtad__nota">Lealtad Haramara vive en un código QR, no en una tarjeta que se pierde. Tu tarjeta guarda tus sellos y tus canjes; la barra hace el resto.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:group {"className":"hm-lealtad__pasos","style":{"spacing":{"blockGap":"0","margin":{"top":"var:preset|spacing|lg"}}},"layout":{"type":"default"}} -->
@@ -24,11 +28,11 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"className":"hm-evento__titulo"} -->
-<p class="hm-evento__titulo">Crea tu cuenta</p>
+<p class="hm-evento__titulo">Crea tu tarjeta</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"className":"hm-evento__detalle"} -->
-<p class="hm-evento__detalle">Un minuto, desde el teléfono. Tu QR aparece en tu cuenta.</p>
+<p class="hm-evento__detalle">Un toque, desde el teléfono. Sin cuenta, sin contraseña, sin apps que instalar.</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
@@ -42,7 +46,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"className":"hm-evento__detalle"} -->
-<p class="hm-evento__detalle">Cada visita suma. Sin apps que instalar, sin fricción.</p>
+<p class="hm-evento__detalle">Desde esta página o, en iPhone, desde Apple Wallet. Cada visita suma.</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
@@ -56,18 +60,8 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"className":"hm-evento__detalle"} -->
-<p class="hm-evento__detalle">Tus recompensas se aplican en barra, directamente desde tu cuenta.</p>
+<p class="hm-evento__detalle">Tus recompensas se aplican en barra, directamente desde tu tarjeta.</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group --></div>
-<!-- /wp:group -->
-
-<!-- wp:buttons {"style":{"spacing":{"blockGap":"var:preset|spacing|md","margin":{"top":"var:preset|spacing|lg"}}}} -->
-<div class="wp-block-buttons" style="margin-top:var(--wp--preset--spacing--lg)"><!-- wp:button -->
-<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/mi-cuenta">Crear mi cuenta</a></div>
-<!-- /wp:button -->
-
-<!-- wp:button {"className":"is-style-link-underline"} -->
-<div class="wp-block-button is-style-link-underline"><a class="wp-block-button__link wp-element-button" href="/mi-cuenta">Ya tengo cuenta</a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons --></div>
+<!-- /wp:group --></div>
 <!-- /wp:group -->

@@ -442,6 +442,8 @@ export interface AppConfig {
 	};
 	/** Whether the server can sign Apple Wallet loyalty passes (absent on pre-1.1.0 servers). */
 	wallet_pass?: boolean;
+	/** The reward rule in force (absent on pre-1.3.0 servers). */
+	loyalty?: LoyaltyRule;
 	min_app_version: string;
 }
 
@@ -461,6 +463,24 @@ export interface PickupSlotAvailability {
 export interface LoyaltyCard {
 	memberKey: string;
 	token: string;
+	/** Lifetime stamps; never decreases on a redeem. */
 	stamps: number;
 	redeemed: number;
+	/** Stamps not yet spent on a reward (absent on pre-1.3.0 servers). */
+	balance?: number;
+	/** Stamps a reward costs; 0 = no rule announced (absent on pre-1.3.0 servers). */
+	goal?: number;
+	/** Rewards ready to claim (absent on pre-1.3.0 servers). */
+	available?: number;
+	/** The card's web link — what the web card's QR encodes (absent on pre-1.3.0 servers). */
+	url?: string;
+}
+
+/** The owner's reward rule (mirrored from Setup\\Options::loyalty). goal 0 = none announced. */
+export interface LoyaltyRule {
+	goal: number;
+	reward_es: string;
+	reward_en: string;
+	rule_es: string;
+	rule_en: string;
 }
