@@ -8,7 +8,7 @@ import QRCode from 'react-native-qrcode-svg';
 
 import { GoogleWalletAction } from '../../components/google-wallet-action';
 import { appApi } from '../../lib/api';
-import { useLoyaltyCard } from '../../lib/loyalty';
+import { GOOGLE_WALLET_PREVIEW, useLoyaltyCard } from '../../lib/loyalty';
 import { color, font, radius, space, type } from '../../lib/theme';
 
 async function addToWallet(token: string) {
@@ -28,7 +28,9 @@ export default function LoyaltyScreen() {
 	const walletAvailable = Platform.OS === 'ios' && config.data?.wallet_pass === true;
 	// Android's wallet, and only once the server says it can issue passes
 	// (false until the owner completes docs/google-wallet.md, and in demo mode).
-	const googleWalletAvailable = Platform.OS === 'android' && config.data?.google_wallet === true;
+	// The team's preview build shows it regardless; no store build can.
+	const googleWalletAvailable =
+		Platform.OS === 'android' && (config.data?.google_wallet === true || GOOGLE_WALLET_PREVIEW);
 
 	return (
 		<ScrollView
