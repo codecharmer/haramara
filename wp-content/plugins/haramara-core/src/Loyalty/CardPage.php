@@ -114,7 +114,7 @@ final class CardPage implements Bootable {
 		}
 
 		$url  = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.6.0';
+		$ver  = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.7.0';
 		$file = dirname( __DIR__, 2 ) . '/assets/js/loyalty.js';
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_readable( $file ) ) {
 			$ver = (string) filemtime( $file );

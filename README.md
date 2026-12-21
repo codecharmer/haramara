@@ -96,9 +96,9 @@ manual activation step.
   HMAC-signed card tokens. Every stamp / redeem / undo lands in a ledger
   table with who applied it.
 - **Web card** — `/lealtad` (and `/en/lealtad`) is the live card: a guest
-  scans the QR poster at the bar, taps "Crear mi tarjeta", and gets the QR,
-  the counters and the "Agregar a Apple Wallet" button with nothing to
-  install. The page HTML is the same for everyone (cache-safe); the card is
+  scans the QR poster at the bar, taps "Crear mi tarjeta", and gets the
+  "Agregar a Apple Wallet" button first, then the seals and the QR, with
+  nothing to install. The page HTML is the same for everyone (cache-safe); the card is
   drawn in the browser from the token-authenticated, no-store routes. Its QR
   encodes the card link (`…/lealtad/#card=<token>`), so a signed-in team
   member can scan it with any phone camera and stamp it right on that page.

@@ -12,8 +12,8 @@
  * Three modes:
  *   1. No card yet → one line + "Crear mi tarjeta" (never auto-created, so
  *                    crawlers and passers-by do not mint cards).
- *   2. Card        → the seals, QR, Apple Wallet (iPhone) or Google Wallet
- *                    (Android), save link.
+ *   2. Card        → Apple Wallet (iPhone) or Google Wallet (Android)
+ *                    first, then the seals, the QR, and the save link.
  *   3. Barra       → a team member opened a scanned card URL
  *                    (`#card=<token>`): stamp / redeem controls for THAT card.
  *                    Their own stored card is never touched.
@@ -433,6 +433,18 @@
 	}
 
 	/**
+	 * The line under the Google Wallet button says what the button does, and
+	 * while it works, what is happening: the card's own status line is below
+	 * the QR now, out of sight of a button at the top.
+	 */
+	function sayAtWallet( text ) {
+		var line = root.querySelector( '.hm-tarjeta__hint--gwallet' );
+		if ( line ) {
+			line.textContent = text;
+		}
+	}
+
+	/**
 	 * "Add to Google Wallet": ask the server for this card's save link — it
 	 * creates the pass at Google on the way — then hand the phone over to
 	 * Google. Only a link on Google's own save address is ever followed.
@@ -442,7 +454,7 @@
 			return;
 		}
 		state.gwBusy = true;
-		say( t.working );
+		sayAtWallet( t.working );
 
 		api( cardQuery( 'app/loyalty/google-wallet', state.token ) )
 			.then( function ( data ) {
@@ -450,11 +462,11 @@
 				if ( 0 !== url.indexOf( 'https://pay.google.com/gp/v/save/' ) ) {
 					throw new Error( 'unexpected save link' );
 				}
-				say( '' );
+				sayAtWallet( t.gwalletHint );
 				window.location.assign( url );
 			} )
 			.catch( function () {
-				say( t.gwalletError );
+				sayAtWallet( t.gwalletError );
 			} )
 			.then( function () {
 				state.gwBusy = false;
@@ -489,10 +501,13 @@
 		// saw, so seals earned in the meantime light up on the way in.
 		var live = state.shownStamps;
 		var lit = live >= 0 ? live : seenStamps( card );
-		var actions = [];
+		// The wallet comes first: it is where the card is meant to live (it
+		// updates itself and carries the notices), so its button is the
+		// first thing a guest meets, above the seals and the QR.
+		var wallet = [];
 
 		if ( state.config.wallet_pass && isApple() ) {
-			actions.push(
+			wallet.push(
 				el( 'div', { class: 'hm-tarjeta__accion' }, [
 					el( 'div', { class: 'wp-block-button is-style-solid' }, [
 						el( 'a', {
@@ -510,7 +525,7 @@
 		// Google's own artwork, used as supplied (its brand guidelines): no
 		// theme button stands in for it when the file is missing.
 		if ( ( state.config.google_wallet || GW_PREVIEW ) && boot.google && boot.google.src && isAndroid() ) {
-			actions.push(
+			wallet.push(
 				el( 'div', { class: 'hm-tarjeta__accion' }, [
 					el( 'button', { type: 'button', class: 'hm-tarjeta__gwallet', on: { click: addToGoogleWallet } }, [
 						el( 'img', {
@@ -521,17 +536,10 @@
 							decoding: 'async',
 						} ),
 					] ),
-					el( 'p', { class: 'hm-tarjeta__hint', text: t.gwalletHint } ),
+					el( 'p', { class: 'hm-tarjeta__hint hm-tarjeta__hint--gwallet', role: 'status', text: t.gwalletHint } ),
 				] )
 			);
 		}
-
-		actions.push(
-			el( 'div', { class: 'hm-tarjeta__accion' }, [
-				button( t.save, saveLink, 'link-underline' ),
-				el( 'p', { class: 'hm-tarjeta__hint', text: t.saveHint } ),
-			] )
-		);
 
 		// Said only when it happens in front of the guest, not hours later.
 		if ( ! state.note && live >= 0 && int( card.stamps ) > live ) {
@@ -540,16 +548,22 @@
 
 		show(
 			el( 'section', { class: 'hm-tarjeta__card', 'aria-label': t.cardTitle }, [
+				wallet.length ? el( 'div', { class: 'hm-tarjeta__wallet' }, wallet ) : null,
 				// Seals over the QR: held up to be scanned, the phone shows
 				// both, so the guest sees the seal light as it is given.
 				el( 'div', { class: 'hm-tarjeta__cuerpo' }, [
 					counters( card, false, lit ),
 					qrFigure( card ),
 				] ),
-				// Between the card and the actions: where a stamp landing is
-				// read, and still next to the control that copied a link.
+				// Between the card and the save link: where a stamp landing
+				// is read, and still next to the control that copied a link.
 				statusLine( state.note ),
-				el( 'div', { class: 'hm-tarjeta__acciones' }, actions ),
+				el( 'div', { class: 'hm-tarjeta__acciones' }, [
+					el( 'div', { class: 'hm-tarjeta__accion' }, [
+						button( t.save, saveLink, 'link-underline' ),
+						el( 'p', { class: 'hm-tarjeta__hint', text: t.saveHint } ),
+					] ),
+				] ),
 			] ),
 			focus
 		);
