@@ -99,7 +99,7 @@ interface SupervisorSheetProps {
 	/** Human phrasing of what is being approved ("cancelar el pedido #45"). */
 	actionLabel: string;
 	/** The server-side action the authorization binds to. */
-	action: 'void' | 'refund' | 'discount';
+	action: 'void' | 'refund' | 'discount' | 'notice';
 	supervisors: Operator[];
 	authorize: (operatorKey: string, pin: string, action: string) => Promise<{ authorization: string }>;
 	onAuthorized: (authorization: string) => void;

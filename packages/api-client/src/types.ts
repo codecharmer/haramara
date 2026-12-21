@@ -479,6 +479,51 @@ export interface LoyaltyCard {
 }
 
 /**
+ * One notice sent to cardholders' wallet passes, as the counter sees it
+ * (mirrored from Loyalty\\NoticeRoutes::row).
+ */
+export interface LoyaltyNotice {
+	id: number;
+	text: string;
+	text_en: string;
+	/** Unix seconds. */
+	time: number;
+	/** Member key of the ONE card it went to; '' = every pass. */
+	card: string;
+	/** Phones the notice has been handed over for so far. */
+	sent: number;
+	failed: number;
+	/** Phones that held the pass when it was sent. */
+	total: number;
+	/** False while the rest is still going out in the background. */
+	done: boolean;
+	/** "POS" or "POS · <person>" when sent at the counter; '' from wp-admin. */
+	by: string;
+}
+
+/** GET /pos/loyalty/notices — what the counter needs before anyone types. */
+export interface LoyaltyNoticesOverview {
+	max_length: number;
+	/** Phones a notice would reach now: every pass, or the one card asked about. */
+	reach: number;
+	/** True when whoever is signed in at the counter will be asked for a supervisor. */
+	needs_supervisor: boolean;
+	notices: LoyaltyNotice[];
+}
+
+/** Body of POST /pos/loyalty/notice. */
+export interface LoyaltyNoticeInput {
+	text: string;
+	textEn?: string;
+	/** Card token or card link to notify ONE card; omit for every pass. */
+	token?: string;
+	/** Supervisor step-up bound to the `notice` action, when the server asks for one. */
+	authorization?: string;
+	/** Hold it steady across retries of the SAME send. */
+	idempotencyKey?: string;
+}
+
+/**
  * The "Add to Google Wallet" link for a card (mirrored from
  * Loyalty\\GoogleWallet::get_save_link). Open it; never fetch it.
  */

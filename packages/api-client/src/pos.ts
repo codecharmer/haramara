@@ -5,6 +5,9 @@ import type {
 	DailySummary,
 	EmployeesResponse,
 	LoyaltyCard,
+	LoyaltyNotice,
+	LoyaltyNoticeInput,
+	LoyaltyNoticesOverview,
 	ModifierGroup,
 	ModifierGroupsResponse,
 	ModifierSelection,
@@ -190,6 +193,37 @@ export class PosApi {
 		return this.req<LoyaltyCard>(`${NS}/pos/loyalty/redeem`, {
 			method: 'POST',
 			body: { token, ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}) },
+		});
+	}
+
+	/**
+	 * Who a notice would reach — every pass, or the one scanned card — and the
+	 * last notices sent. 404 on a server older than plugin 1.6.0.
+	 */
+	loyaltyNotices(token?: string): Promise<LoyaltyNoticesOverview> {
+		const query = token ? `?token=${encodeURIComponent(token)}` : '';
+		return this.req<LoyaltyNoticesOverview>(`${NS}/pos/loyalty/notices${query}`);
+	}
+
+	/**
+	 * Send a notice to the wallet passes: all of them, or one card's.
+	 *
+	 * It lands on guests' lock screens and cannot be taken back. Key it and
+	 * keep the key across retries: a send that timed out here may have gone
+	 * out, and the server refuses the same text twice.
+	 * `haramara_authorization_required` means a supervisor must approve it
+	 * (`operatorAuthorize(…, 'notice')`), then retry with `authorization`.
+	 */
+	loyaltyNotice(input: LoyaltyNoticeInput): Promise<LoyaltyNotice> {
+		return this.req<LoyaltyNotice>(`${NS}/pos/loyalty/notice`, {
+			method: 'POST',
+			body: {
+				text: input.text,
+				...(input.textEn ? { text_en: input.textEn } : {}),
+				...(input.token ? { token: input.token } : {}),
+				...(input.authorization ? { authorization: input.authorization } : {}),
+				...(input.idempotencyKey ? { idempotency_key: input.idempotencyKey } : {}),
+			},
 		});
 	}
 

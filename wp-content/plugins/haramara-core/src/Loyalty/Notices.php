@@ -28,8 +28,9 @@
  * time budget is spent rather than one batch per run: behind the page cache
  * few requests reach PHP, so "the next cron spawn" can be far off.
  *
- * Nothing here writes the text of a notice: it is the owner's own, typed in
- * wp-admin. The pass's placeholder promises nothing either (PRODUCT.md).
+ * Nothing here writes the text of a notice: it is the house's own, typed in
+ * wp-admin or at the counter (NoticeRoutes, the POS). The pass's placeholder
+ * promises nothing either (PRODUCT.md).
  *
  * Storage: the broadcast in force in one option, a card's own notice in its
  * meta, and the last KEEP notices with their delivery counts in a second
@@ -54,7 +55,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Notices to cardholders: storage and batched delivery.
  *
  * @phpstan-type Notice array{id:int,es:string,en:string,time:int}
- * @phpstan-type Entry array{id:int,es:string,en:string,time:int,user:int,card:string,wallet:int,wallet_failed:int,wallet_total:int,google:int,google_failed:int,google_total:int,cursor:array{0:int,1:int},done:bool}
+ * @phpstan-type Entry array{id:int,es:string,en:string,time:int,user:int,by:string,card:string,wallet:int,wallet_failed:int,wallet_total:int,google:int,google_failed:int,google_total:int,cursor:array{0:int,1:int},done:bool}
  * @phpstan-type Progress array{wallet:int,wallet_failed:int,google:int,google_failed:int,cursor:array{0:int,1:int},done:bool}
  */
 final class Notices implements Bootable {
@@ -185,11 +186,13 @@ final class Notices implements Bootable {
 	 * @param string $es   Spanish text (required).
 	 * @param string $en   English text (optional; Spanish is used when empty).
 	 * @param string $card Card code or card link to notify one card only; '' for every pass.
+	 * @param string $by   Where it was sent from when not wp-admin, as the history shows it ("POS · Ana"); '' from wp-admin.
 	 * @return Entry|\WP_Error The stored notice with the first batch's counts.
 	 */
-	public function send( string $es, string $en = '', string $card = '' ): array|\WP_Error {
+	public function send( string $es, string $en = '', string $card = '', string $by = '' ): array|\WP_Error {
 		$es = self::clean( $es );
 		$en = self::clean( $en );
+		$by = self::clean( $by );
 
 		if ( '' === $es ) {
 			return new \WP_Error( 'haramara_notice_empty', __( 'Escribe el aviso antes de enviarlo.', 'haramara-core' ), array( 'status' => 400 ) );
@@ -235,7 +238,7 @@ final class Notices implements Bootable {
 
 		$user  = get_current_user_id();
 		$entry = self::with_history(
-			static function ( array $history ) use ( $es, $en, $member_key, $wallet_total, $google_total, $user ): array {
+			static function ( array $history ) use ( $es, $en, $member_key, $wallet_total, $google_total, $user, $by ): array {
 				$last  = $history[0] ?? null;
 				$entry = array(
 					'id'            => null === $last ? 1 : $last['id'] + 1,
@@ -245,6 +248,7 @@ final class Notices implements Bootable {
 					// asks for "passes changed SINCE" the last moment it knows.
 					'time'          => null === $last ? time() : max( time(), $last['time'] + 1 ),
 					'user'          => $user,
+					'by'            => $by,
 					'card'          => $member_key,
 					'wallet'        => 0,
 					'wallet_failed' => 0,
@@ -410,6 +414,27 @@ final class Notices implements Bootable {
 	// ---------------------------------------------------------------------
 
 	/**
+	 * How many phones a notice would reach if it were sent now: what the
+	 * counter shows before anyone types.
+	 *
+	 * @param string $card Card code or card link for one card; '' for every pass.
+	 * @return int|\WP_Error
+	 */
+	public static function reach( string $card = '' ): int|\WP_Error {
+		if ( '' === trim( $card ) ) {
+			return self::wallet_reach( '' ) + self::google_reach( 0 );
+		}
+
+		$payload = self::members()->card_for_token( $card );
+		if ( is_wp_error( $payload ) ) {
+			return $payload;
+		}
+		$member_key = (string) $payload['memberKey'];
+
+		return self::wallet_reach( $member_key ) + self::google_reach( self::members()->member_id_for_key( $member_key ) );
+	}
+
+	/**
 	 * Phones a notice can reach through Apple Wallet.
 	 *
 	 * @param string $member_key One card's key, or '' for every pass.
@@ -478,6 +503,7 @@ final class Notices implements Bootable {
 			'en'            => is_string( $stored['en'] ?? null ) ? $stored['en'] : '',
 			'time'          => (int) ( $stored['time'] ?? 0 ),
 			'user'          => (int) ( $stored['user'] ?? 0 ),
+			'by'            => is_string( $stored['by'] ?? null ) ? $stored['by'] : '',
 			'card'          => is_string( $stored['card'] ?? null ) ? $stored['card'] : '',
 			'wallet'        => (int) ( $stored['wallet'] ?? 0 ),
 			'wallet_failed' => (int) ( $stored['wallet_failed'] ?? 0 ),
