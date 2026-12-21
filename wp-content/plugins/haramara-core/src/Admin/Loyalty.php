@@ -96,7 +96,7 @@ final class Loyalty implements Bootable {
 		}
 
 		$url = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.6.0';
+		$ver = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.7.0';
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
 		wp_localize_script(

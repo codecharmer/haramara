@@ -190,7 +190,7 @@ End-to-end without a device: download a pass (§5), read `authenticationToken`
 from its `pass.json`, register a fake device with it (expect 201), fetch
 `/wallet/v1/passes/…/{serial}` with `Authorization: ApplePass <token>`
 (expect a `.pkpass`), then stamp via the POS and re-fetch to see the new
-counters.
+seal lit in `strip@3x.png` (and the count on the back, `backFields`).
 
 Two proxy-cache facts from pacifica's first prod verification (2026-08-09),
 which apply verbatim here — same cPanel/NGINX stack: every web-service and
@@ -300,3 +300,58 @@ one-card sends touching only that card; 152 fake devices across the inline
 batch and real WP-Cron, each pushed once; a dead request resumed; 410 pruning;
 an unreachable push service. **Not checked: a real iPhone and real APNs** — the
 lock-screen alert itself is first seen on the owner's phone.
+
+## Phase 4 (plugin 1.7.0): the seals on the pass
+
+The front of the pass is the web card's face: the track of brand seals, one
+lit per visit, over the QR. No figures on the front.
+
+- **The strip.** `Loyalty\SealStrip` draws `strip.png` (375 × 144),
+  `strip@2x.png` and `strip@3x.png` for each card when its pass is built.
+  Apple's guide gives 375 × 144 points as the strip slot "for gift cards and
+  coupons" and 375 × 123 "in all other cases", and scales an image to fill
+  the slot, cropping the rest; a store card is the gift-card style, and the
+  track keeps 13 points clear above and below so no seal is cut in the
+  shorter slot either. The track follows the web
+  card (`track()` in `assets/js/loyalty.js`): ten seals while no goal is set,
+  starting over after the tenth; with a goal, that many seals, counting
+  toward the next reward. Ten come out as two rows of five.
+- **The two seals** are `assets/wallet/seal-on.png` and `seal-off.png`
+  (240 px): the theme's `logo-haramara.webp` exactly as the web card draws it
+  (`.hm-tarjeta__sello` in the theme's `theme.css` — the unlit one through
+  `saturate(0.3) brightness(0.45)`, each in its ring), on the pass's ground,
+  `rgb(13,12,10)`. To remake them after a logo change, render those two
+  states at 232 px with a 4 px ring on that ground and save each as a 240 px
+  PNG; `SealStrip::GROUND`, the two files and the pass's `backgroundColor`
+  must stay the same colour or the strip shows an edge.
+- **What moved.** The count («Sellos») and «Recompensas canjeadas» are on the
+  back, under «Aviso»; the latter only once there is a goal or something was
+  redeemed. With a reward waiting the front gets one line («Recompensa lista ·
+  Pídela en barra»). The pass's `description` carries the seal count, which is
+  what VoiceOver reads. Under the QR: «Muéstralo en barra al pagar.» (the
+  barcode's `altText`, used as a caption: the token is far too long to be the
+  typed-in code Apple has in mind for it). The pass
+  still never says what the reward is or what earns a seal.
+- **Needs GD** (`imagecreatetruecolor`, `imagepng`). Without it, or with a
+  goal above 40 seals, the pass is built as before: the two counters on the
+  front, no strip.
+- **Passes already on phones.** A new look is not a change any one card knows
+  about, so `WalletPass::DESIGN` numbers the design, and
+  `WalletWebService::maybe_refresh_design()` notices a new number on the first
+  request after a deploy: it moves the clock every card is compared against
+  (`haramara_wallet_refresh`, part of `last_updated()`) and nudges every
+  registered phone through WP-Cron (`haramara_wallet_refresh`, 60 phones per
+  ~20 s run). «Aviso» does not change, so no phone shows a notification. The
+  same happens when the owner changes the goal, because the goal sets how
+  many seals the face has. A phone the nudge misses gets the new pass with
+  its next stamp, or by hand: Wallet → the card → ⋯ → Pass Details → pull
+  down. **Bump `WalletPass::DESIGN` whenever the pass's look changes.**
+
+Checked locally (WordPress Playground, a throwaway signing identity,
+`haramara_wallet_pre_push` standing in for APNs): the bundle, its manifest
+hashes and strip sizes; seals lighting stamp by stamp, a full card, and the
+start-over after ten; a goal of five with one and two rewards waiting; the
+fallback without a strip; 304 before a design bump and 200 after, with both
+stand-in phones nudged once. **Not checked: how Wallet itself draws the pass
+on an iPhone** — the strip's place under the logo and the caption under the
+QR follow Apple's documented layout, and only a real phone shows them.

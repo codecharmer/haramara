@@ -936,6 +936,14 @@ p.has-md-font-size {
 	padding-top: var(--wp--preset--spacing--sm);
 }
 
+/* The wallet leads the card: it is where the card is meant to live, so its
+   button is met first, above the seals and the QR. */
+.hm-tarjeta__wallet {
+	display: grid;
+	gap: var(--wp--preset--spacing--md);
+	margin-bottom: var(--wp--preset--spacing--lg);
+}
+
 /* Actions: each one a control with the line that says what it does. */
 .hm-tarjeta__acciones {
 	display: grid;

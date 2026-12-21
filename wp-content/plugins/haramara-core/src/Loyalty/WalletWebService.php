@@ -38,6 +38,7 @@ namespace Haramara\Core\Loyalty;
 use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\Plugin;
 use Haramara\Core\Setup\Activator;
+use Haramara\Core\Setup\Options;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -58,6 +59,19 @@ final class WalletWebService implements Bootable {
 	/** When a device last downloaded this card's pass from here (unix time). */
 	public const META_FETCHED = '_haramara_wallet_fetched';
 
+	/**
+	 * When EVERY pass last changed at once, and for which design:
+	 * {design:int,time:int}. A new look (WalletPass::DESIGN) or a new goal
+	 * redraws all of them, and no card's own clock knows it.
+	 */
+	private const OPTION_REFRESH = 'haramara_wallet_refresh';
+
+	/** Cron hook that nudges the registered phones after such a change, batch by batch. */
+	private const REFRESH_HOOK = 'haramara_wallet_refresh';
+
+	private const REFRESH_BATCH  = 60;
+	private const REFRESH_BUDGET = 20.0;
+
 	/** APNs HTTP/2 endpoint; the device push token is appended. */
 	private const APNS_ENDPOINT = 'https://api.push.apple.com/3/device/';
 
@@ -71,6 +85,12 @@ final class WalletWebService implements Bootable {
 	public function boot(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		add_action( 'haramara_loyalty_card_updated', array( $this, 'on_card_updated' ), 10, 2 );
+
+		// Changes that redraw every pass: a new design, or the owner's goal.
+		add_action( 'init', array( $this, 'maybe_refresh_design' ) );
+		add_action( 'update_option_' . Options::LOYALTY, array( $this, 'on_rule_changed' ), 10, 2 );
+		add_action( 'add_option_' . Options::LOYALTY, array( $this, 'refresh_all' ), 10, 0 );
+		add_action( self::REFRESH_HOOK, array( $this, 'refresh_batch' ) );
 	}
 
 	/**
@@ -371,6 +391,70 @@ final class WalletWebService implements Bootable {
 	}
 
 	/**
+	 * A deploy brought a new pass design: have the passes already on phones
+	 * fetch it. Runs on `init`, so it is settled before any device asks, and
+	 * costs one autoloaded option read on every other request.
+	 */
+	public function maybe_refresh_design(): void {
+		$state = get_option( self::OPTION_REFRESH );
+		if ( is_array( $state ) && WalletPass::DESIGN === (int) ( $state['design'] ?? 0 ) ) {
+			return;
+		}
+		$this->refresh_all();
+	}
+
+	/**
+	 * The owner changed the reward rule. Only the goal is drawn on the pass
+	 * (it sets how many seals the face has), so only a new goal redraws it.
+	 *
+	 * @param mixed $previous Stored value before the save.
+	 * @param mixed $current  Stored value after it.
+	 */
+	public function on_rule_changed( mixed $previous, mixed $current ): void {
+		$before = is_array( $previous ) ? (int) ( $previous['goal'] ?? 0 ) : 0;
+		$after  = is_array( $current ) ? (int) ( $current['goal'] ?? 0 ) : 0;
+		if ( $before !== $after ) {
+			$this->refresh_all();
+		}
+	}
+
+	/**
+	 * Every pass changed at once: move the clock every card is compared
+	 * against, then nudge the registered phones in the background. Nothing in
+	 * a pass's "Aviso" changes, so no phone shows a notification.
+	 */
+	public function refresh_all(): void {
+		update_option(
+			self::OPTION_REFRESH,
+			array(
+				'design' => WalletPass::DESIGN,
+				'time'   => time(),
+			)
+		);
+
+		if ( WalletPass::configured() && self::device_count() > 0 && false === wp_next_scheduled( self::REFRESH_HOOK, array( 0 ) ) ) {
+			wp_schedule_single_event( time(), self::REFRESH_HOOK, array( 0 ) );
+		}
+	}
+
+	/**
+	 * One batch of that nudge; schedules the next while phones remain. A
+	 * phone that is missed still gets the new pass with its next stamp.
+	 *
+	 * @param int $after_id Only registrations with a larger id.
+	 */
+	public function refresh_batch( int $after_id = 0 ): void {
+		$result = $this->push_batch( $after_id, self::REFRESH_BATCH, microtime( true ) + self::REFRESH_BUDGET );
+		$next   = max( $after_id, $result['last_id'] );
+
+		// No row attempted means the clock ran out before the first push:
+		// stop here rather than loop on the same batch.
+		if ( ! $result['done'] && $next > $after_id ) {
+			wp_schedule_single_event( time(), self::REFRESH_HOOK, array( $next ) );
+		}
+	}
+
+	/**
 	 * Nudge every device that shows one card's pass. Used for a stamp, and by
 	 * Notices for a notice sent to a single card.
 	 *
@@ -587,9 +671,10 @@ final class WalletWebService implements Bootable {
 
 	/**
 	 * When this member's pass content last changed: its own last stamp or
-	 * redeem, or the notice its pass now carries (a broadcast rewrites every
-	 * pass), whichever is newer. Falls back to the member's registration time
-	 * for cards never stamped since Phase 2 shipped.
+	 * redeem, the notice its pass now carries (a broadcast rewrites every
+	 * pass), or the last change that redrew every pass (a new design, a new
+	 * goal), whichever is newest. Falls back to the member's registration
+	 * time for cards never stamped since Phase 2 shipped.
 	 *
 	 * This is the whole "has it changed?" test: it is the `lastUpdated` tag a
 	 * device is handed, what `passesUpdatedSince` is compared against, and
@@ -603,7 +688,13 @@ final class WalletWebService implements Bootable {
 		if ( $updated <= 0 ) {
 			$updated = (int) get_post_time( 'U', true, $member_id );
 		}
-		return max( $updated, Notices::time_for_member( $member_id ) );
+		$refresh = get_option( self::OPTION_REFRESH );
+
+		return max(
+			$updated,
+			Notices::time_for_member( $member_id ),
+			is_array( $refresh ) ? (int) ( $refresh['time'] ?? 0 ) : 0
+		);
 	}
 
 	/**

@@ -3,16 +3,19 @@
  * Apple Wallet pass for the Lealtad Haramara card.
  *
  * Serves a signed .pkpass store card for a member token: the same QR the app
- * renders, plus the stamp counters, in a bundle iOS adds to Wallet. The pass
- * carries webServiceURL + authenticationToken, so devices register with
- * WalletWebService and refresh automatically after every stamp/redeem;
- * re-downloading also replaces the pass in place (same passTypeIdentifier +
- * serialNumber).
+ * renders under the card's face — the track of brand seals the web card
+ * shows, one lit per visit (SealStrip draws it as the pass's strip image) —
+ * in a bundle iOS adds to Wallet. The pass carries webServiceURL +
+ * authenticationToken, so devices register with WalletWebService and refresh
+ * automatically after every stamp/redeem, which is how a seal lights in
+ * Wallet; re-downloading also replaces the pass in place (same
+ * passTypeIdentifier + serialNumber).
  *
- * The back of the pass has one field, "Aviso", and it is the only field with
- * a `changeMessage`: when its value changes in an update, iOS posts that
- * value as a lock-screen notification. Notices rewrites it; the counters stay
- * silent, as before.
+ * The front shows no figures: the counts are on the back, and the seal count
+ * is the pass's accessible description. The back's first field, "Aviso", is
+ * the only one with a `changeMessage`: when its value changes in an update,
+ * iOS posts that value as a lock-screen notification. Notices rewrites it;
+ * everything else changes silently.
  *
  * Signing needs a Pass Type ID certificate + the Apple WWDR intermediate,
  * configured EXCLUSIVELY via wp-config constants (see config()) pointing at
@@ -47,6 +50,16 @@ final class WalletPass implements Bootable {
 
 	/** Image files every bundle must carry, relative to assets/wallet/. */
 	private const IMAGES = array( 'icon.png', 'icon@2x.png', 'icon@3x.png', 'logo.png', 'logo@2x.png' );
+
+	/** Pixel densities the seal strip is drawn at: strip.png, strip@2x.png, strip@3x.png. */
+	private const STRIP_SCALES = array( 1, 2, 3 );
+
+	/**
+	 * Generation of the pass's look. Bump it when the design changes, and
+	 * WalletWebService has every pass already on a phone fetch the new one.
+	 * 2 = the seals on the face (plugin 1.7.0).
+	 */
+	public const DESIGN = 2;
 
 	/**
 	 * Hook the REST surface.
@@ -238,7 +251,8 @@ final class WalletPass implements Bootable {
 	 * @return array<string,string>|\WP_Error
 	 */
 	private function bundle_files( array $card, array $config ): array|\WP_Error {
-		$pass_json = wp_json_encode( $this->pass_definition( $card, $config ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		$strip     = $this->strip_files( $card );
+		$pass_json = wp_json_encode( $this->pass_definition( $card, $config, array() !== $strip ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		if ( ! is_string( $pass_json ) ) {
 			return self::build_error();
 		}
@@ -257,22 +271,114 @@ final class WalletPass implements Bootable {
 			$files[ $image ] = $bytes;
 		}
 
+		return $files + $strip;
+	}
+
+	/**
+	 * The card's face, drawn for this card: `strip.png` and its @2x and @3x
+	 * versions as filename => PNG bytes, or nothing where this server cannot
+	 * draw them (no GD). All or nothing, so a pass never carries half a face.
+	 *
+	 * @param array<string,int|string> $card Card payload (Members).
+	 * @return array<string,string>
+	 */
+	private function strip_files( array $card ): array {
+		$face  = SealStrip::track( $card );
+		$files = array();
+
+		foreach ( self::STRIP_SCALES as $scale ) {
+			$png = SealStrip::png( $face['size'], $face['on'], $scale );
+			if ( null === $png ) {
+				$this->log( 'Wallet pass seal strip could not be drawn; the pass keeps its counters.' );
+				return array();
+			}
+			$files[ 1 === $scale ? 'strip.png' : 'strip@' . $scale . 'x.png' ] = $png;
+		}
+
 		return $files;
 	}
 
 	/**
 	 * The store-card definition. serialNumber is the stable member key, and the
 	 * QR message is the full signed token — the POS scans it exactly like the
-	 * in-app QR. Counters only (Sellos / Recompensas canjeadas): no surface may
-	 * promise a reward tier (PRODUCT.md). The back carries the notice.
+	 * in-app QR.
 	 *
-	 * @param array<string,int|string> $card   Card payload (Members::card_for_token()).
-	 * @param array<string,string>     $config Signing config (see config()).
+	 * With the seals drawn, the front is the web card's: the seals, the QR,
+	 * and one line when a reward is waiting. The figures the bar reads are on
+	 * the back, under the notice. Without them (no GD) the front keeps the two
+	 * counters it always had. Either way the pass promises nothing: it never
+	 * says what a reward is or what earns a seal (PRODUCT.md).
+	 *
+	 * @param array<string,int|string> $card       Card payload (Members::card_for_token()).
+	 * @param array<string,string>     $config     Signing config (see config()).
+	 * @param bool                     $with_seals Whether the bundle carries the seal strip.
 	 * @return array<string,mixed>
 	 */
-	private function pass_definition( array $card, array $config ): array {
+	private function pass_definition( array $card, array $config, bool $with_seals ): array {
 		// The pass is Spanish, like its labels: the notice's Spanish text.
-		$notice = Notices::for_member_key( (string) $card['memberKey'] );
+		$notice    = Notices::for_member_key( (string) $card['memberKey'] );
+		$face      = SealStrip::track( $card );
+		$goal      = (int) $card['goal'];
+		$available = (int) $card['available'];
+		$redeemed  = (int) $card['redeemed'];
+
+		$stamps = array(
+			'key'   => 'stamps',
+			'label' => __( 'Sellos', 'haramara-core' ),
+			// Toward the next reward when the house has announced one, else the card's count.
+			'value' => $goal > 0
+				/* translators: 1: seals lit, 2: seals on the card. */
+				? sprintf( __( '%1$d de %2$d', 'haramara-core' ), $face['on'], $face['size'] )
+				: (int) $card['stamps'],
+		);
+		$spent  = array(
+			'key'   => 'redeemed',
+			'label' => __( 'Recompensas canjeadas', 'haramara-core' ),
+			'value' => $redeemed,
+		);
+		$back   = array(
+			array(
+				'key'           => 'notice',
+				'label'         => __( 'Aviso', 'haramara-core' ),
+				// Until the first notice the field says what it is
+				// for, and promises nothing.
+				'value'         => null !== $notice ? $notice['es'] : __( 'Aquí llegan los avisos de Haramara.', 'haramara-core' ),
+				// The whole notification IS the notice: iOS replaces
+				// %@ with the field's new value.
+				'changeMessage' => '%@',
+			),
+		);
+
+		if ( $with_seals ) {
+			$front = array();
+			if ( $available > 0 ) {
+				$front[] = array(
+					'key'   => 'ready',
+					'label' => 1 === $available
+						? __( 'Recompensa lista', 'haramara-core' )
+						/* translators: %d: rewards waiting on the card. */
+						: sprintf( __( '%d recompensas listas', 'haramara-core' ), $available ),
+					'value' => 1 === $available ? __( 'Pídela en barra', 'haramara-core' ) : __( 'Pídelas en barra', 'haramara-core' ),
+				);
+			}
+
+			$back[] = $stamps;
+			// A card with no rule and nothing redeemed has nothing to count here.
+			if ( $goal > 0 || $redeemed > 0 ) {
+				$back[] = $spent;
+			}
+
+			$store_card = array(
+				'secondaryFields' => $front,
+				'backFields'      => $back,
+			);
+		} else {
+			$store_card = array(
+				'primaryFields'   => array( $stamps ),
+				'secondaryFields' => array( $spent ),
+				'backFields'      => $back,
+			);
+		}
 
 		return array(
 			'formatVersion'       => 1,
@@ -284,48 +390,30 @@ final class WalletPass implements Bootable {
 			'webServiceURL'       => untrailingslashit( rest_url( self::NS . '/wallet' ) ),
 			'authenticationToken' => WalletWebService::auth_token( (string) $card['memberKey'] ),
 			'organizationName'    => 'Haramara Café',
-			'description'         => __( 'Tarjeta de lealtad Haramara', 'haramara-core' ),
+			// What VoiceOver says for the pass: with the seals drawn, their
+			// count, since an image cannot say it (the web card's track has
+			// the same accessible name).
+			'description'         => $with_seals
+				/* translators: 1: seals lit, 2: seals on the card. */
+				? sprintf( __( 'Tarjeta de lealtad Haramara: %1$d de %2$d sellos encendidos', 'haramara-core' ), $face['on'], $face['size'] )
+				: __( 'Tarjeta de lealtad Haramara', 'haramara-core' ),
 			'logoText'            => 'Haramara',
 			// Brand palette (DESIGN.md): noche ground, bone text, brass labels —
-			// brass is light, never a fill under bone text.
+			// brass is light, never a fill under bone text. The seal strip is
+			// drawn on the same ground, so it has no edge.
 			'foregroundColor'     => 'rgb(239,232,220)',
-			'backgroundColor'     => 'rgb(13,12,10)',
+			'backgroundColor'     => sprintf( 'rgb(%d,%d,%d)', SealStrip::GROUND[0], SealStrip::GROUND[1], SealStrip::GROUND[2] ),
 			'labelColor'          => 'rgb(200,165,102)',
 			'barcodes'            => array(
 				array(
 					'format'          => 'PKBarcodeFormatQR',
 					'message'         => (string) $card['token'],
 					'messageEncoding' => 'iso-8859-1',
+					// The web card's line under its QR.
+					'altText'         => __( 'Muéstralo en barra al pagar.', 'haramara-core' ),
 				),
 			),
-			'storeCard'           => array(
-				'primaryFields'   => array(
-					array(
-						'key'   => 'stamps',
-						'label' => __( 'Sellos', 'haramara-core' ),
-						'value' => (int) $card['stamps'],
-					),
-				),
-				'secondaryFields' => array(
-					array(
-						'key'   => 'redeemed',
-						'label' => __( 'Recompensas canjeadas', 'haramara-core' ),
-						'value' => (int) $card['redeemed'],
-					),
-				),
-				'backFields'      => array(
-					array(
-						'key'           => 'notice',
-						'label'         => __( 'Aviso', 'haramara-core' ),
-						// Until the first notice the field says what it is
-						// for, and promises nothing.
-						'value'         => null !== $notice ? $notice['es'] : __( 'Aquí llegan los avisos de Haramara.', 'haramara-core' ),
-						// The whole notification IS the notice: iOS replaces
-						// %@ with the field's new value.
-						'changeMessage' => '%@',
-					),
-				),
-			),
+			'storeCard'           => $store_card,
 		);
 	}
 
