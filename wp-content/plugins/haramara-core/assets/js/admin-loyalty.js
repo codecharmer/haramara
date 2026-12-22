@@ -14,7 +14,11 @@
  *  - the notice form's helps: the count, the lock-screen preview, who it goes
  *    to (with the last card used to try one remembered in this browser), and
  *    the question before a notice goes to every phone;
- *  - the sent list catching up while a delivery is still running.
+ *  - the sent list catching up while a delivery is still running;
+ *  - a screen that can stay open all day (the bar's tablet): it checks in
+ *    for today's keys, so nothing goes stale behind a sleeping screen; says
+ *    so, with the way back in, if the session did end; and can hold the
+ *    screen awake while the page is open.
  *
  * Dependency-free; data arrives in `haramaraLoyalty` (wp_localize_script).
  *
@@ -38,6 +42,10 @@
 	/** Milliseconds between two looks at the camera, and at a running delivery. */
 	var SCAN_EVERY = 220;
 	var POLL_EVERY = 4000;
+	/** Milliseconds the page trusts its keys before checking in again. */
+	var FRESH_FOR = 30 * 60 * 1000;
+	/** Where this browser keeps whether it holds the screen awake. */
+	var AWAKE = 'haramara:desk:awake';
 
 	/* ----------------------------------------------------------------------
 	 * Small utilities
@@ -123,7 +131,95 @@
 		},
 	};
 
-	function api( path, body ) {
+	/* ----------------------------------------------------------------------
+	 * A page that stays open
+	 *
+	 * WordPress gives a page keys (nonces) that stop working twelve to
+	 * twenty-four hours later. A tablet left on this screen outlives them, so
+	 * the page asks for today's: every half hour while it shows, whenever the
+	 * screen comes back, and the moment a request is refused for a stale key.
+	 * ------------------------------------------------------------------- */
+
+	var session = cfg.session || null;
+	var sessionEnded = desk.querySelector( '[data-hm-session]' );
+	var formKey = desk.querySelector( '[data-hm-notice-form] input[name="_wpnonce"]' );
+	var freshAt = Date.now();
+	var checkingIn = null;
+
+	function signedOut() {
+		var gone = new Error( s.signedOut );
+		gone.code = 'haramara_signed_out';
+		return gone;
+	}
+
+	/** Today's keys, or a `haramara_signed_out` error when the session ended. */
+	function checkIn() {
+		if ( checkingIn ) {
+			return checkingIn;
+		}
+		checkingIn = window
+			.fetch( session.url, {
+				method: 'POST',
+				cache: 'no-store',
+				credentials: 'same-origin',
+				headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: 'action=' + encodeURIComponent( session.action ),
+			} )
+			.then( function ( response ) {
+				return response.json();
+			} )
+			.then( function ( answer ) {
+				var data = ( answer && answer.data ) || {};
+				// Anything but a plain answer (a deploy, a proxy page) is "try later".
+				if ( ! answer || ! answer.success ) {
+					throw new Error( s.error );
+				}
+				if ( ! data.signedIn || ! data.nonce ) {
+					if ( sessionEnded ) {
+						sessionEnded.hidden = false;
+					}
+					letSleep();
+					throw signedOut();
+				}
+				cfg.nonce = data.nonce;
+				if ( formKey && data.form ) {
+					formKey.value = data.form;
+				}
+				freshAt = Date.now();
+				if ( sessionEnded ) {
+					sessionEnded.hidden = true;
+				}
+				return data;
+			} );
+		var settle = function () {
+			checkingIn = null;
+		};
+		checkingIn.then( settle, settle );
+		return checkingIn;
+	}
+
+	function stale() {
+		return Date.now() - freshAt > FRESH_FOR;
+	}
+
+	function keepFresh() {
+		if ( 'visible' === document.visibilityState && stale() ) {
+			checkIn().catch( function () {
+				// Offline, or signed out (the page says so): the next action will tell.
+			} );
+		}
+	}
+
+	if ( session ) {
+		// Timers sleep with the screen; the clock does not, so waking up counts.
+		window.setInterval( keepFresh, 5 * 60 * 1000 );
+		document.addEventListener( 'visibilitychange', keepFresh );
+		window.addEventListener( 'pageshow', keepFresh );
+		window.addEventListener( 'online', keepFresh );
+	}
+
+	/** One request; api() is this plus a second try after a stale key. */
+	function request( path, body ) {
 		var init = {
 			method: body ? 'POST' : 'GET',
 			cache: 'no-store',
@@ -150,6 +246,96 @@
 					return data;
 				} );
 		} );
+	}
+
+	function api( path, body ) {
+		return request( path, body ).catch( function ( error ) {
+			if ( 'rest_cookie_invalid_nonce' !== error.code || ! session ) {
+				throw error;
+			}
+			// Refused at the door, before anything was done: asking again with
+			// today's key cannot do it twice.
+			return checkIn().then(
+				function () {
+					return request( path, body );
+				},
+				function ( why ) {
+					throw 'haramara_signed_out' === why.code ? why : error;
+				}
+			);
+		} );
+	}
+
+	/* ----------------------------------------------------------------------
+	 * The screen kept awake
+	 *
+	 * Offered where the browser can do it. On by default on the bar's tablet,
+	 * off elsewhere; the choice is remembered in this browser. The system
+	 * lets go of the screen whenever the page is hidden, so it is asked for
+	 * again each time the page shows.
+	 * ------------------------------------------------------------------- */
+
+	var awakeRow = desk.querySelector( '[data-hm-awake-row]' );
+	var awakeBox = desk.querySelector( '[data-hm-awake]' );
+	var awakeNote = desk.querySelector( '[data-hm-awake-note]' );
+	var deviceStrip = desk.querySelector( '[data-hm-device]' );
+	var wake = null;
+	var waking = false;
+
+	function letSleep() {
+		var held = wake;
+		wake = null;
+		if ( held ) {
+			held.release().catch( function () {
+				// Already let go.
+			} );
+		}
+	}
+
+	function stayAwake() {
+		if ( ! awakeBox || ! awakeBox.checked || wake || waking || 'visible' !== document.visibilityState ) {
+			return;
+		}
+		waking = true;
+		window.navigator.wakeLock.request( 'screen' ).then(
+			function ( held ) {
+				waking = false;
+				wake = held;
+				awakeNote.textContent = '';
+				held.addEventListener( 'release', function () {
+					if ( wake === held ) {
+						wake = null;
+					}
+				} );
+				if ( ! awakeBox.checked ) {
+					letSleep();
+				}
+			},
+			function () {
+				waking = false;
+				awakeNote.textContent = s.awakeRefused;
+			}
+		);
+	}
+
+	if ( awakeRow && awakeBox && awakeNote && window.navigator.wakeLock && window.navigator.wakeLock.request ) {
+		var savedAwake = store.get( AWAKE );
+		awakeBox.checked = savedAwake ? 'on' === savedAwake : !! cfg.awake;
+		awakeRow.hidden = false;
+		if ( deviceStrip ) {
+			deviceStrip.hidden = false;
+		}
+		awakeBox.addEventListener( 'change', function () {
+			store.set( AWAKE, awakeBox.checked ? 'on' : 'off' );
+			awakeNote.textContent = '';
+			if ( awakeBox.checked ) {
+				stayAwake();
+			} else {
+				letSleep();
+			}
+		} );
+		document.addEventListener( 'visibilitychange', stayAwake );
+		stayAwake();
 	}
 
 	/* ----------------------------------------------------------------------
@@ -315,7 +501,11 @@
 		facts.push( fact( s.factWallet, walletText( count ), 'wallet' ) );
 
 		var controls;
-		if ( opts.reload ) {
+		if ( opts.login && session ) {
+			controls = el( 'div', { class: 'haramara-desk__actions' }, [
+				el( 'a', { class: 'button button-primary button-hero', href: session.login, text: s.signIn } ),
+			] );
+		} else if ( opts.reload ) {
 			controls = el( 'div', { class: 'haramara-desk__actions' }, [
 				el( 'button', {
 					type: 'button',
@@ -417,6 +607,10 @@
 					renderCard( updated, { note: done, before: 'stamp' === action ? before : -1, focus: 'redeem' === action ? 'stamp' : action } );
 				} )
 				.catch( function ( error ) {
+					if ( 'haramara_signed_out' === error.code ) {
+						renderCard( card, { note: s.signedOut, error: true, login: true } );
+						return;
+					}
 					if ( 'rest_cookie_invalid_nonce' === error.code ) {
 						renderCard( card, { note: s.expired, error: true, reload: true } );
 						return;
@@ -505,6 +699,10 @@
 				} );
 			} )
 			.catch( function ( error ) {
+				if ( 'haramara_signed_out' === error.code ) {
+					say( s.signedOut, true );
+					return;
+				}
 				say( error.status && error.status < 500 ? s.notFound : s.offline, true );
 			} );
 	}
@@ -957,15 +1155,46 @@
 			if ( ! toAll && oneToken() ) {
 				store.set( TEST_CARD, oneToken() );
 			}
-			// A second press would be refused as a duplicate, with an error
-			// that hides the first one's success. (Disabled after this tick:
-			// a disabled submitter cancels the submission in some browsers.)
-			window.setTimeout( function () {
+			var pressed = confirmed ? confirmYes : sendButton;
+			var label = pressed.textContent;
+			var busy = function () {
 				each( noticeForm.querySelectorAll( 'button' ), function ( b ) {
 					b.disabled = true;
 				} );
-				( confirmed ? confirmYes : sendButton ).textContent = s.sending;
-			}, 0 );
+				pressed.textContent = s.sending;
+			};
+			// A form that has waited behind a sleeping screen may hold a key
+			// WordPress no longer takes, and its refusal would lose the text.
+			// Get today's first, then send. (submit() does not come back here.)
+			if ( session && stale() ) {
+				event.preventDefault();
+				busy();
+				checkIn().then(
+					function () {
+						noticeForm.submit();
+					},
+					function ( why ) {
+						each( noticeForm.querySelectorAll( 'button' ), function ( b ) {
+							b.disabled = false;
+						} );
+						pressed.textContent = label;
+						// Back to the row that carries the reason; asking again
+						// before the next try costs one tap and hides nothing.
+						if ( confirmBox ) {
+							closeConfirm();
+						}
+						syncSend();
+						if ( sendNote ) {
+							sendNote.textContent = 'haramara_signed_out' === why.code ? s.signedOut : s.noticeOffline;
+						}
+					}
+				);
+				return;
+			}
+			// A second press would be refused as a duplicate, with an error
+			// that hides the first one's success. (Disabled after this tick:
+			// a disabled submitter cancels the submission in some browsers.)
+			window.setTimeout( busy, 0 );
 		} );
 
 		// A card the browser put back after a reload still needs its count.

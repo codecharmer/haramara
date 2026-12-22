@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Haramara\Core\Setup;
 
+use Haramara\Core\Staff\BarAccount;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -51,9 +53,11 @@ final class Activator {
 	 * expected-cash math subtracts, so the two tables are one feature);
 	 * version 6 adds the CFDI invoices table (Fiscal\Invoices owns its schema);
 	 * version 7 adds the open-tabs (cuentas abiertas) table; version 8 adds
-	 * the loyalty ledger (one row per stamp / redeem / undo).
+	 * the loyalty ledger (one row per stamp / redeem / undo); version 9 adds
+	 * no table: it creates the bar's role (Staff\BarAccount) on installs that
+	 * were already active.
 	 */
-	public const DB_VERSION = 8;
+	public const DB_VERSION = 9;
 
 	/** Option that records the schema generation currently installed. */
 	private const DB_VERSION_OPTION = 'haramara_db_version';
@@ -66,6 +70,7 @@ final class Activator {
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 		Options::install_defaults();
 		self::grant_caps();
+		BarAccount::install_role();
 
 		// Defer heavy content seeding to an admin-time one-shot so activation stays fast.
 		if ( false === get_option( 'haramara_content_installed' ) ) {
@@ -104,6 +109,9 @@ final class Activator {
 		// reconcile() is idempotent — re-running preserves every key, PIN
 		// hash, and role. Add a real generation gate here when gen 5 lands.
 		self::migrate_employee_roster();
+
+		// Idempotent as well: an existing role is left as it is.
+		BarAccount::install_role();
 
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 	}

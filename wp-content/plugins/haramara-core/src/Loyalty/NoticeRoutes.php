@@ -25,7 +25,7 @@ namespace Haramara\Core\Loyalty;
 use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\Plugin;
 use Haramara\Core\Rest\Idempotency;
-use Haramara\Core\Setup\Activator;
+use Haramara\Core\Staff\BarAccount;
 use Haramara\Core\Staff\Operators;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -111,12 +111,12 @@ final class NoticeRoutes implements Bootable {
 	}
 
 	/**
-	 * Staff-only gate, same capability the wp-admin Avisos panel asks for.
+	 * Staff-only gate, the same one wp-admin → Tarjetas y avisos asks for.
 	 *
 	 * @return true|\WP_Error
 	 */
 	public function permission() {
-		if ( current_user_can( Activator::CAP ) ) {
+		if ( BarAccount::allowed() ) {
 			return true;
 		}
 		return new \WP_Error(

@@ -49,6 +49,7 @@ use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\Rest\Idempotency;
 use Haramara\Core\Setup\Activator;
 use Haramara\Core\Setup\Options;
+use Haramara\Core\Staff\BarAccount;
 use Haramara\Core\Staff\Operators;
 use Haramara\Core\Support\Mutex;
 use Haramara\Core\Support\QrCode;
@@ -204,12 +205,13 @@ final class Members implements Bootable {
 	}
 
 	/**
-	 * Staff-only gate, same capability the POS order board uses.
+	 * Staff-only gate: the capability the POS order board uses, or the bar
+	 * account's (wp-admin → Tarjetas y avisos).
 	 *
 	 * @return true|\WP_Error
 	 */
 	public function pos_permission() {
-		if ( current_user_can( Activator::CAP ) ) {
+		if ( BarAccount::allowed() ) {
 			return true;
 		}
 		return new \WP_Error(
