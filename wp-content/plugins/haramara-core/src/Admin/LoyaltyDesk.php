@@ -23,6 +23,12 @@
  * camera, the card, the preview and the question before a notice goes to
  * every phone.
  *
+ * The screen is also what the bar leaves open on a tablet all day, under an
+ * account that reaches nothing else (Staff\BarAccount). So it does not rely
+ * on having been loaded recently: the script checks in with ajax_session(),
+ * which hands it today's keys for the REST routes and the notice form and
+ * counts the bar account's session again, and it can hold the screen awake.
+ *
  * @package Haramara\Core
  */
 
@@ -39,6 +45,7 @@ use Haramara\Core\Loyalty\WalletWebService;
 use Haramara\Core\Plugin;
 use Haramara\Core\Setup\Activator;
 use Haramara\Core\Setup\Options;
+use Haramara\Core\Staff\BarAccount;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -61,6 +68,9 @@ final class LoyaltyDesk implements Bootable {
 
 	private const NOTICE_ACTION = 'haramara_loyalty_send_notice';
 
+	/** admin-ajax action the open screen checks in with. */
+	private const SESSION_ACTION = 'haramara_desk_session';
+
 	/** How many past notices the screen lists. */
 	private const NOTICE_ROWS = 8;
 
@@ -71,27 +81,32 @@ final class LoyaltyDesk implements Bootable {
 	private const TRACK = 10;
 
 	/**
-	 * Hook the menu, the screen script and the notice form.
+	 * Hook the menu, the screen script, the notice form and the check-in.
 	 */
 	public function boot(): void {
 		add_action( 'admin_menu', array( $this, 'register_menu' ), 10 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_action( 'admin_post_' . self::NOTICE_ACTION, array( $this, 'handle_send_notice' ) );
+		add_action( 'wp_ajax_' . self::SESSION_ACTION, array( $this, 'ajax_session' ) );
+		add_action( 'wp_ajax_nopriv_' . self::SESSION_ACTION, array( $this, 'ajax_session' ) );
 	}
 
 	/**
 	 * Haramara → Tarjetas y avisos, right under Resumen: it is opened daily.
+	 *
+	 * A bar account cannot open the Haramara menu, and WordPress drops a
+	 * submenu whose parent the account cannot open, so for that account the
+	 * screen is a menu of its own. Same slug either way: one address.
 	 */
 	public function register_menu(): void {
-		add_submenu_page(
-			Dashboard::SLUG,
-			__( 'Tarjetas y avisos', 'haramara-core' ),
-			__( 'Tarjetas y avisos', 'haramara-core' ),
-			Activator::CAP,
-			self::SLUG,
-			array( $this, 'render' ),
-			1
-		);
+		$title = __( 'Tarjetas y avisos', 'haramara-core' );
+
+		if ( current_user_can( Activator::CAP ) ) {
+			add_submenu_page( Dashboard::SLUG, $title, $title, Activator::CAP, self::SLUG, array( $this, 'render' ), 1 );
+			return;
+		}
+
+		add_menu_page( $title, $title, BarAccount::CAP, self::SLUG, array( $this, 'render' ), 'dashicons-tickets-alt', 3 );
 	}
 
 	/**
@@ -114,7 +129,7 @@ final class LoyaltyDesk implements Bootable {
 		}
 
 		$url   = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver   = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.8.0';
+		$ver   = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.9.0';
 		$rules = Options::loyalty();
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
@@ -128,6 +143,15 @@ final class LoyaltyDesk implements Bootable {
 				'goal'    => $rules['goal'],
 				'reward'  => $rules['reward_es'],
 				'reach'   => self::reach(),
+				// Where the open screen checks in, and where it sends someone
+				// whose session ended.
+				'session' => array(
+					'url'    => admin_url( 'admin-ajax.php' ),
+					'action' => self::SESSION_ACTION,
+					'login'  => wp_login_url( self::url() ),
+				),
+				// The bar's tablet holds its screen awake unless told not to.
+				'awake'   => BarAccount::is_bar_account(),
 				// Read only by browsers that cannot read a QR themselves.
 				'reader'  => array(
 					'detector' => $url . 'assets/js/qr-reader/barcode-detector.js?ver=' . rawurlencode( $ver ),
@@ -177,6 +201,10 @@ final class LoyaltyDesk implements Bootable {
 					'error'          => __( 'No se pudo completar. Inténtalo de nuevo.', 'haramara-core' ),
 					'expired'        => __( 'Esta página lleva mucho tiempo abierta. Recárgala para seguir.', 'haramara-core' ),
 					'reload'         => __( 'Recargar la página', 'haramara-core' ),
+					'signedOut'      => __( 'Se cerró la sesión en este dispositivo. Entra otra vez para seguir.', 'haramara-core' ),
+					'signIn'         => __( 'Entrar otra vez', 'haramara-core' ),
+					'noticeOffline'  => __( 'No hay conexión. Revisa el wifi y vuelve a enviarlo: tu texto sigue aquí.', 'haramara-core' ),
+					'awakeRefused'   => __( 'Este dispositivo no lo permitió. Si la pantalla se apaga sola, alarga su tiempo de espera en los ajustes del dispositivo.', 'haramara-core' ),
 					// The notice.
 					'previewEmpty'   => __( 'Tu aviso aparecerá aquí.', 'haramara-core' ),
 					'send'           => __( 'Enviar aviso', 'haramara-core' ),
@@ -221,7 +249,7 @@ final class LoyaltyDesk implements Bootable {
 	 * Render the screen.
 	 */
 	public function render(): void {
-		if ( ! current_user_can( Activator::CAP ) ) {
+		if ( ! BarAccount::allowed() ) {
 			wp_die( esc_html__( 'No tienes permiso para ver esta página.', 'haramara-core' ) );
 		}
 
@@ -235,6 +263,14 @@ final class LoyaltyDesk implements Bootable {
 			</h1>
 			<p class="haramara-subtitle"><?php esc_html_e( 'Pon un sello en la tarjeta de un cliente, o envía un aviso a los teléfonos que la tienen.', 'haramara-core' ); ?></p>
 
+			<div class="notice notice-warning inline haramara-desk__session" data-hm-session role="alert" hidden>
+				<p>
+					<strong><?php esc_html_e( 'Se cerró la sesión en este dispositivo.', 'haramara-core' ); ?></strong>
+					<?php esc_html_e( 'Entra otra vez para seguir sellando tarjetas y enviando avisos.', 'haramara-core' ); ?>
+				</p>
+				<p><a class="button button-primary" href="<?php echo esc_url( wp_login_url( self::url() ) ); ?>"><?php esc_html_e( 'Entrar otra vez', 'haramara-core' ); ?></a></p>
+			</div>
+
 			<nav class="nav-tab-wrapper haramara-desk__tabs" aria-label="<?php esc_attr_e( 'Secciones', 'haramara-core' ); ?>" data-hm-tabs>
 				<a class="nav-tab" id="hm-tab-tarjetas" href="#<?php echo esc_attr( self::TAB_CARDS ); ?>" data-hm-tab="<?php echo esc_attr( self::TAB_CARDS ); ?>"><?php esc_html_e( 'Tarjetas', 'haramara-core' ); ?></a>
 				<a class="nav-tab" id="hm-tab-avisos" href="#<?php echo esc_attr( self::TAB_NOTICES ); ?>" data-hm-tab="<?php echo esc_attr( self::TAB_NOTICES ); ?>"><?php esc_html_e( 'Avisos', 'haramara-core' ); ?></a>
@@ -243,8 +279,35 @@ final class LoyaltyDesk implements Bootable {
 			<?php
 			$this->cards_pane();
 			$this->notices_pane();
+			$this->device_strip();
 			?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * What holds for this device rather than for a card or a notice: the
+	 * screen kept awake (offered by the script where the browser can do it),
+	 * and, for a bar account, that it stays signed in.
+	 */
+	private function device_strip(): void {
+		$bar = BarAccount::is_bar_account();
+		?>
+		<footer class="haramara-desk__device" data-hm-device<?php echo $bar ? '' : ' hidden'; ?>>
+			<p class="haramara-desk__awake" data-hm-awake-row hidden>
+				<label for="hm-awake">
+					<input type="checkbox" id="hm-awake" data-hm-awake>
+					<?php esc_html_e( 'Mantener la pantalla encendida mientras esta página esté abierta', 'haramara-core' ); ?>
+				</label>
+				<span class="haramara-desk__awake-note" data-hm-awake-note role="status" aria-live="polite"></span>
+			</p>
+			<?php if ( $bar ) : ?>
+			<p class="haramara-desk__stays">
+				<span class="dashicons dashicons-lock" aria-hidden="true"></span>
+				<?php esc_html_e( 'Esta cuenta se queda con la sesión iniciada en este dispositivo: no hace falta volver a entrar cada día.', 'haramara-core' ); ?>
+			</p>
+			<?php endif; ?>
+		</footer>
 		<?php
 	}
 
@@ -719,6 +782,38 @@ final class LoyaltyDesk implements Bootable {
 	}
 
 	// ---------------------------------------------------------------------
+	// The open screen checking in.
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Hand the open screen today's keys, or tell it the session ended.
+	 *
+	 * The keys WordPress gives a page stop working after twelve to twenty-four
+	 * hours, and a screen left open at the bar outlives them. Only a signed-in
+	 * team account gets an answer with keys in it — the same ones a reload of
+	 * the screen would give it; anyone else is told `signedIn: false`, with
+	 * nothing to probe. For a bar account this is also what counts its
+	 * session again from today.
+	 */
+	public function ajax_session(): void {
+		nocache_headers();
+
+		if ( ! BarAccount::allowed() ) {
+			wp_send_json_success( array( 'signedIn' => false ) );
+		}
+
+		BarAccount::keep_signed_in();
+
+		wp_send_json_success(
+			array(
+				'signedIn' => true,
+				'nonce'    => wp_create_nonce( 'wp_rest' ),
+				'form'     => wp_create_nonce( self::NOTICE_ACTION ),
+			)
+		);
+	}
+
+	// ---------------------------------------------------------------------
 	// Sending.
 	// ---------------------------------------------------------------------
 
@@ -726,7 +821,7 @@ final class LoyaltyDesk implements Bootable {
 	 * Send a notice (admin-post): to every pass, or to one card.
 	 */
 	public function handle_send_notice(): void {
-		if ( ! current_user_can( Activator::CAP ) ) {
+		if ( ! BarAccount::allowed() ) {
 			wp_die( esc_html__( 'No tienes permiso para enviar avisos.', 'haramara-core' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::NOTICE_ACTION );

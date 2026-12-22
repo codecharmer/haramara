@@ -34,7 +34,7 @@ namespace Haramara\Core\Loyalty;
 
 use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\I18n\SiteLanguage;
-use Haramara\Core\Setup\Activator;
+use Haramara\Core\Staff\BarAccount;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -69,7 +69,7 @@ final class CardPage implements Bootable {
 	public function ajax_staff_session(): void {
 		nocache_headers();
 
-		if ( ! current_user_can( Activator::CAP ) ) {
+		if ( ! BarAccount::allowed() ) {
 			wp_send_json_success( array( 'staff' => false ) );
 		}
 

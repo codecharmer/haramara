@@ -1343,6 +1343,83 @@
 	color: var(--hm-ink-soft);
 }
 
+/* The session ended: said once, above everything, with the way back in. */
+
+.haramara-desk__session {
+	margin: 0 0 1em;
+}
+
+.haramara-desk__session[hidden] {
+	display: none;
+}
+
+.haramara-desk__session .button {
+	min-height: 44px;
+	padding: 0 20px;
+	line-height: 42px;
+}
+
+/* What holds for this device, not for a card or a notice: said quietly,
+   under everything. */
+
+.haramara-desk__device {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 32px;
+	align-items: center;
+	margin-top: 2.5em;
+	padding-top: 1em;
+	border-top: 1px solid var(--pf-border);
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__device[hidden],
+.haramara-desk__awake[hidden] {
+	display: none;
+}
+
+.haramara-desk__device p {
+	margin: 0;
+}
+
+.haramara-desk__awake {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
+	align-items: center;
+}
+
+/* A whole line to tap, tall enough for a finger. */
+.haramara-desk__awake label {
+	display: inline-flex;
+	gap: 10px;
+	align-items: center;
+	min-height: 44px;
+	color: var(--pf-crust);
+	cursor: pointer;
+}
+
+.haramara-desk__awake input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+}
+
+.haramara-desk__awake-note {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__stays {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	min-height: 44px;
+}
+
+.haramara-desk__stays .dashicons {
+	flex: none;
+	color: var(--pf-clay);
+}
+
 @media (max-width: 960px) {
 	.haramara-desk__cols,
 	.haramara-desk__cols--notice {

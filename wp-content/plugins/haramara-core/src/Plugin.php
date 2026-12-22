@@ -102,6 +102,7 @@ final class Plugin {
 			Cli\Commands::class,
 
 			// Admin operations.
+			Staff\BarAccount::class,
 			Admin\Dashboard::class,
 			Admin\ProductionCalendar::class,
 			Admin\Reports::class,

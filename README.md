@@ -110,6 +110,14 @@ manual activation step.
   it, and write a notice to the phones that hold the card. Haramara →
   Lealtad keeps the counts, the status and the print-ready QR poster for the
   bar.
+- **The bar's tablet** — the role «Equipo de barra» (`Staff\BarAccount`) is
+  an account that reaches only Tarjetas y avisos: every other wp-admin screen
+  sends it back there. It is the login to leave on a shared tablet. It stays
+  signed in on the device (30 days, counted again from each day the screen is
+  used; every other account keeps WordPress's 2 / 14 days), the open screen
+  fetches fresh keys on its own so it never needs a reload, and it can hold
+  the tablet's screen awake. Create the account in Usuarios → Añadir; end its
+  session from Usuarios → the account → «Cerrar sesión en todos los sitios».
 - **Wallet pass (Phase 1)** — a signed `.pkpass` store card served by the
   plugin (`GET /app/loyalty/wallet-pass?token=`), gated by four
   `HARAMARA_WALLET_*` wp-config constants. Unconfigured installs answer 503
