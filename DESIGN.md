@@ -239,6 +239,9 @@ The card as Apple draws it, so only its materials are ours: noche ground, bone t
 ### Bar Flyer (print)
 The printed way in (wp-admin → Haramara → Lealtad), built from the card's own parts: the voice line in Italiana, ten seals with the first three lit, a hairline, the QR beside three short imperatives, a hairline-ruled base row. Left-aligned like the site, never centred. Two tones: `noche` (noche ground, bone type, the QR on its bone plate, a faint candle glow from the bottom edge) and `papel` (ink on white, the sheet itself as the QR's quiet zone, unlit seals at 0.13 opacity) — the one sanctioned light surface, because it is paper. One drawing at two scales: every measure is in `em` of a single unit, 100 × 154.5 units; two half-letter flyers on a landscape letter sheet with centre cut marks, or one on a portrait letter sheet. It promises nothing but the owner's own rule, and only once one is set.
 
+### Team Desk (wp-admin → Haramara → Tarjetas y avisos)
+The one admin screen the team opens every day, written for someone who has never seen a QR code's insides: two tabs named for the two jobs (Tarjetas, Avisos — the POS's own words), one primary action per tab, sentences where a table of counts used to be. It lives in the admin's warm linen skin (`assets/css/admin.css`, `--pf-*`), not the site's noche, with one exception: what the guest actually holds is shown as it is — the card as a square noche plate with the real seals (lit and unlit exactly like `hm-tarjeta`), the notice as a lock-screen bubble on noche. The only motion is the stamp landing: the new seal takes the flame once (900ms, off under reduced motion). No modals — a redeem and a notice to every phone ask their question in place.
+
 ### Voice (`hm-voz`)
 Statement lines in Italiana at XL, 1.18 line-height, bone, balanced wrapping — the café speaking in first person between sections.
 

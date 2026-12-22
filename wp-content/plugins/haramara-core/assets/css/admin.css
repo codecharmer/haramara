@@ -515,10 +515,15 @@
 	}
 }
 
-/* --- Lealtad --------------------------------------------------------------- */
+/* --- Lealtad (the program at a glance) -------------------------------------- */
 
 .haramara-loyalty .haramara-grid {
 	grid-template-columns: 3fr 2fr;
+}
+
+/* A grid item is as wide as its widest content unless told it may shrink. */
+.haramara-loyalty .haramara-grid > * {
+	min-width: 0;
 }
 
 @media (max-width: 960px) {
@@ -533,180 +538,11 @@
 	align-items: baseline;
 }
 
-.haramara-loyalty__lookup {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	align-items: center;
-	margin: 0.75em 0;
-}
-
-.haramara-loyalty__lookup .regular-text {
-	flex: 1 1 16em;
-	max-width: 100%;
-}
-
-.haramara-loyalty__video[hidden] {
-	display: none;
-}
-
-.haramara-loyalty__video {
-	display: block;
-	width: 100%;
-	max-width: 420px;
-	margin: 0.5em 0 1em;
-	border-radius: var(--pf-radius);
-	background: var(--pf-crust);
-}
-
-.haramara-loyalty__card {
-	margin-top: 0.75em;
-	padding: 16px 18px;
-	background: var(--pf-masa);
-	border: 1px solid var(--pf-border);
-	border-radius: var(--pf-radius);
-}
-
-.haramara-loyalty__figures {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px 28px;
-}
-
-.haramara-loyalty__figure {
-	display: flex;
-	flex-direction: column;
-}
-
-.haramara-loyalty__figure strong {
-	font-size: 28px;
-	line-height: 1.1;
-	color: var(--pf-crust);
-}
-
-.haramara-loyalty__figure span {
-	font-size: 12px;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	color: var(--pf-stone);
-}
-
-.haramara-loyalty__actions {
+.haramara-loyalty__desk-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 10px;
-	align-items: center;
-	margin: 1em 0 0;
-}
-
-.haramara-loyalty__note {
-	margin: 0.75em 0 0;
-	font-weight: 600;
-	color: var(--pf-crust);
-}
-
-.haramara-loyalty__error {
-	margin: 0.5em 0;
-	font-weight: 600;
-	color: var(--pf-clay-deep);
-}
-
-/* The panel is the landing point after sending: keep its title clear of the
-   admin bar, and the result line inside it. */
-#hm-avisos {
-	scroll-margin-top: 48px;
-}
-
-.haramara-loyalty .haramara-loyalty__flash {
-	margin: 0 0 1em;
-}
-
-.haramara-loyalty__notice {
-	max-width: 46em;
-	margin: 1em 0 1.75em;
-}
-
-.haramara-loyalty__field {
-	min-width: 0;
-	margin: 0 0 1.1em;
-	padding: 0;
-	border: 0;
-}
-
-.haramara-loyalty__field > label,
-.haramara-loyalty__field > legend {
-	display: block;
-	margin: 0 0 0.35em;
-	padding: 0;
-	font-weight: 600;
-	color: var(--pf-crust);
-}
-
-.haramara-loyalty__field textarea {
-	display: block;
-	width: 100%;
-}
-
-.haramara-loyalty__field .description {
-	margin: 0.35em 0 0;
-}
-
-.haramara-loyalty__field > .haramara-loyalty__choice {
-	margin: 0 0 0.35em;
-	font-weight: 400;
-	color: inherit;
-}
-
-.haramara-loyalty__one[hidden] {
-	display: none;
-}
-
-.haramara-loyalty__one {
-	margin: 0.5em 0 0 1.75em;
-}
-
-.haramara-loyalty__one .regular-text {
-	width: 100%;
-	max-width: 30em;
-}
-
-.haramara-loyalty__send {
-	margin: 0;
-}
-
-.haramara-loyalty__subtitle {
-	margin: 0 0 0.6em;
-	font-size: 13px;
-	color: var(--pf-crust);
-}
-
-/* Seven columns on a phone: the table scrolls inside its panel. A grid item
-   is as wide as its widest content unless told it may shrink. */
-.haramara-loyalty .haramara-grid > * {
-	min-width: 0;
-}
-
-.haramara-loyalty__history {
-	display: block;
-	overflow-x: auto;
-}
-
-.haramara-loyalty__history th,
-.haramara-loyalty__history td {
-	vertical-align: top;
-}
-
-.haramara-loyalty__history td:nth-child(2) {
-	min-width: 16em;
-}
-
-.haramara-loyalty__when {
-	white-space: nowrap;
-}
-
-.haramara-loyalty__history + .description {
-	max-width: 62em;
-	margin: 0.6em 0 0;
+	margin: 1.1em 0 0.25em;
 }
 
 .haramara-loyalty__poster {
@@ -725,4 +561,844 @@
 	width: 100%;
 	height: auto;
 	border: 1px solid var(--pf-border);
+}
+
+/* --- Tarjetas y avisos ------------------------------------------------------
+ *
+ * The daily screen. The admin's own warm skin carries the controls; the two
+ * things a guest actually sees — their card and the notice on their phone —
+ * are shown as they are: square plates on the house's noche ground, mounted
+ * in a panel like a photograph. The notification bubble is iOS's object, so
+ * it keeps iOS's rounded corner.
+ */
+
+.haramara-desk {
+	--hm-noche: #0d0c0a;
+	--hm-bone: #efe8dc;
+	--hm-cuerpo: #d6ccbd;
+	--hm-smoke: #a29888;
+	--hm-brass: #c8a566;
+	--hm-hairline: rgba(239, 232, 220, 0.2);
+	/* Secondary text that still reads on linen (5.5:1); --pf-stone does not. */
+	--hm-ink-soft: #6f6353;
+	--hm-good: #40521f;
+	max-width: 1080px;
+}
+
+.haramara-desk .haramara-subtitle {
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__tabs {
+	margin-bottom: 0;
+}
+
+.haramara-desk__pane[hidden] {
+	display: none;
+}
+
+.haramara-desk__heading {
+	margin: 1.5em 0 0.75em;
+	font-size: 18px;
+	line-height: 1.3;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__heading--sent {
+	margin-top: 2em;
+}
+
+.haramara-desk__lead {
+	max-width: 34em;
+	margin: 0 0 1.1em;
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__lead--wide {
+	max-width: 62em;
+}
+
+.haramara-desk__cols {
+	display: grid;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	gap: 20px;
+	align-items: start;
+}
+
+.haramara-desk__cols--notice {
+	grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+
+.haramara-desk__cols > .haramara-panel {
+	margin-bottom: 0;
+}
+
+.haramara-desk .description {
+	color: var(--hm-ink-soft);
+}
+
+/* Finding a card. */
+
+.haramara-desk__scan-row {
+	margin: 0 0 1.25em;
+}
+
+.haramara-desk .haramara-desk__scan {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.haramara-desk__scan[hidden],
+.haramara-desk__camera[hidden] {
+	display: none;
+}
+
+/* wp-admin gives an icon inside a button the button's own tall line. */
+.haramara-desk .haramara-desk__scan.button.button-hero .dashicons {
+	width: 22px;
+	height: 22px;
+	font-size: 22px;
+	line-height: 1;
+}
+
+.haramara-desk__camera {
+	margin: 0 0 1.25em;
+}
+
+.haramara-desk__viewfinder {
+	position: relative;
+	aspect-ratio: 4 / 3;
+	overflow: hidden;
+	background: var(--hm-noche);
+}
+
+.haramara-desk__viewfinder video {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* Four brass corners: where to hold the QR. */
+.haramara-desk__reticle {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: min(56%, 230px);
+	aspect-ratio: 1;
+	transform: translate(-50%, -50%);
+	--c: var(--hm-brass);
+	--l: 26px;
+	--t: 3px;
+	background:
+		linear-gradient(var(--c), var(--c)) top left / var(--l) var(--t) no-repeat,
+		linear-gradient(var(--c), var(--c)) top left / var(--t) var(--l) no-repeat,
+		linear-gradient(var(--c), var(--c)) top right / var(--l) var(--t) no-repeat,
+		linear-gradient(var(--c), var(--c)) top right / var(--t) var(--l) no-repeat,
+		linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--t) no-repeat,
+		linear-gradient(var(--c), var(--c)) bottom left / var(--t) var(--l) no-repeat,
+		linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--t) no-repeat,
+		linear-gradient(var(--c), var(--c)) bottom right / var(--t) var(--l) no-repeat;
+	pointer-events: none;
+}
+
+.haramara-desk__camera-hint {
+	margin: 0.75em 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__paste label,
+.haramara-desk__one label {
+	display: block;
+	margin: 0 0 0.4em;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__paste-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.haramara-desk__paste-row .regular-text {
+	flex: 1 1 14em;
+	width: auto;
+	max-width: 100%;
+	min-height: 36px;
+	margin: 0;
+}
+
+.haramara-desk__paste-row .button {
+	min-height: 36px;
+}
+
+.haramara-desk__paste .description,
+.haramara-desk__one .description {
+	margin: 0.5em 0 0;
+}
+
+.haramara-desk__message {
+	min-height: 1.5em;
+	margin: 0.9em 0 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+/* Nothing to say: no hole in the panel. (Still in the page, so a screen
+   reader hears the message when one arrives.) */
+.haramara-desk__message:empty {
+	min-height: 0;
+	margin: 0;
+}
+
+.haramara-desk__message.is-error {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__tip {
+	display: flex;
+	gap: 8px;
+	margin: 1.1em 0 0;
+	padding-top: 1em;
+	border-top: 1px solid var(--pf-border);
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__tip .dashicons {
+	flex: none;
+	color: var(--pf-clay);
+}
+
+/* The card: the guest's own, on its own ground. */
+
+.haramara-desk__card:focus {
+	outline: none;
+}
+
+.haramara-desk__plate {
+	display: grid;
+	grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr);
+	gap: 22px;
+	align-items: center;
+	padding: 22px;
+	background: var(--hm-noche);
+	color: var(--hm-cuerpo);
+}
+
+.haramara-desk__seals {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 9px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.haramara-desk__seals li {
+	aspect-ratio: 1;
+	margin: 0;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px var(--hm-hairline);
+}
+
+.haramara-desk__seals img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	filter: saturate(0.3) brightness(0.45);
+}
+
+.haramara-desk__seals li.is-on {
+	box-shadow: 0 0 0 1px rgba(200, 165, 102, 0.4);
+}
+
+.haramara-desk__seals li.is-on img {
+	filter: none;
+}
+
+/* No seal image (another theme is active): the ring alone carries it. */
+.haramara-desk__seals li.is-on:empty {
+	background: var(--hm-brass);
+}
+
+/* The one moment: the stamp lands and its seal takes the flame. */
+.haramara-desk__seals li.is-new {
+	animation: hm-desk-aro 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.haramara-desk__seals li.is-new img {
+	animation: hm-desk-encender 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes hm-desk-encender {
+	0% {
+		filter: saturate(0.3) brightness(0.45);
+		transform: scale(0.9);
+	}
+
+	35% {
+		filter: saturate(1.15) brightness(1.5);
+		transform: scale(1.08);
+	}
+
+	100% {
+		filter: saturate(1) brightness(1);
+		transform: scale(1);
+	}
+}
+
+@keyframes hm-desk-aro {
+	0% {
+		box-shadow: 0 0 0 1px var(--hm-hairline), 0 4px 22px 2px rgba(224, 196, 141, 0);
+	}
+
+	35% {
+		box-shadow: 0 0 0 1px rgba(224, 196, 141, 0.9), 0 4px 22px 2px rgba(224, 196, 141, 0.5);
+	}
+
+	100% {
+		box-shadow: 0 0 0 1px rgba(200, 165, 102, 0.4), 0 4px 22px 2px rgba(224, 196, 141, 0);
+	}
+}
+
+.haramara-desk__plate p {
+	margin: 0;
+}
+
+.haramara-desk__plate-id {
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--hm-smoke);
+}
+
+.haramara-desk__plate-count {
+	margin-top: 6px !important;
+	font-size: 15px;
+	color: var(--hm-cuerpo);
+}
+
+.haramara-desk__plate-count strong {
+	font-size: 34px;
+	font-weight: 600;
+	line-height: 1.1;
+	color: var(--hm-bone);
+}
+
+.haramara-desk__plate-reward {
+	margin-top: 10px !important;
+	padding-top: 10px;
+	border-top: 1px solid var(--hm-hairline);
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--hm-cuerpo);
+}
+
+/* Nobody's card yet: the same plate, asleep. */
+.haramara-desk__plate.is-idle .haramara-desk__seals {
+	opacity: 0.55;
+}
+
+.haramara-desk__plate-note {
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--hm-smoke);
+}
+
+.haramara-desk__facts {
+	margin: 14px 0 0;
+}
+
+.haramara-desk__facts > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--pf-border);
+}
+
+.haramara-desk__facts dt {
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__facts dd {
+	margin: 0;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	color: var(--pf-crust);
+}
+
+/* Always there, so a message never moves the buttons under a finger. */
+.haramara-desk__status {
+	min-height: 1.5em;
+	margin: 14px 0 10px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--hm-good);
+}
+
+.haramara-desk__status.is-error {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.haramara-desk__more {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 22px;
+	margin: 12px 0 0;
+}
+
+.haramara-desk__more .button-link {
+	padding: 6px 0;
+}
+
+.haramara-desk__more .button-link[hidden] {
+	display: none;
+}
+
+.haramara-desk__ask-text {
+	margin: 0 0 10px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+/* Writing a notice. */
+
+.haramara-desk .haramara-desk__flash {
+	margin: 0 0 1.25em;
+}
+
+.haramara-desk__field {
+	min-width: 0;
+	margin: 0 0 1.4em;
+	padding: 0;
+	border: 0;
+}
+
+.haramara-desk__field > label,
+.haramara-desk__field > legend {
+	display: block;
+	margin: 0 0 0.5em;
+	padding: 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__field textarea {
+	display: block;
+	width: 100%;
+	font-size: 15px;
+	line-height: 1.45;
+}
+
+.haramara-desk__field > .description {
+	margin: 0.5em 0 0;
+}
+
+.haramara-desk__count {
+	margin-right: 8px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__count.is-near {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__english {
+	margin: -0.4em 0 1.4em;
+}
+
+.haramara-desk__english summary,
+.haramara-desk__detail summary {
+	width: fit-content;
+	color: var(--pf-clay-deep);
+	cursor: pointer;
+}
+
+.haramara-desk__english .haramara-desk__field {
+	margin: 0.9em 0 0;
+}
+
+/* Two-class selectors: these labels are also "a field's label" above. */
+.haramara-desk__to .haramara-desk__choice {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	margin: 0 0 8px;
+	padding: 11px 14px;
+	border: 1px solid var(--pf-border);
+	border-radius: 8px;
+	background: #fff;
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.haramara-desk__to .haramara-desk__choice:has(input:checked) {
+	border-color: var(--pf-clay);
+	background: var(--pf-masa);
+}
+
+.haramara-desk__choice input {
+	flex: none;
+	margin: 3px 0 0;
+}
+
+.haramara-desk__choice strong {
+	display: block;
+	font-size: 14px;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__choice-note {
+	display: block;
+	margin-top: 1px;
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__one[hidden],
+.haramara-desk__chip[hidden],
+.haramara-desk__one [data-hm-one-pick][hidden],
+.haramara-desk__one .button[hidden] {
+	display: none;
+}
+
+.haramara-desk__one {
+	margin: 2px 0 0;
+	padding: 14px;
+	border-radius: 8px;
+	background: var(--pf-masa);
+}
+
+.haramara-desk__chip {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	align-items: center;
+	margin: 0;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__chip .dashicons {
+	color: var(--pf-clay);
+}
+
+.haramara-desk__chip .button-link {
+	font-weight: 400;
+}
+
+.haramara-desk__send {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	align-items: center;
+}
+
+.haramara-desk__send[hidden],
+.haramara-desk__confirm[hidden] {
+	display: none;
+}
+
+.haramara-desk__send-note {
+	flex: 1 1 14em;
+	margin: 0;
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__confirm {
+	padding: 16px 18px;
+	border: 1px solid var(--pf-clay);
+	border-radius: 8px;
+	background: #f8eadb;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__confirm p {
+	margin: 0 0 12px;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.haramara-desk__confirm-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+/* The notice as a phone shows it. */
+
+.haramara-desk__preview {
+	position: sticky;
+	top: 48px;
+}
+
+.haramara-desk__preview-title {
+	margin: 0 0 0.6em;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__phone {
+	min-height: 190px;
+	padding: 26px 18px 34px;
+	background:
+		radial-gradient(95% 55% at 50% 118%, rgba(200, 165, 102, 0.17), rgba(200, 165, 102, 0) 72%),
+		var(--hm-noche);
+}
+
+.haramara-desk__bubble {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 11px;
+	align-items: start;
+	padding: 12px 14px 13px;
+	border-radius: 18px;
+	background: rgba(239, 232, 220, 0.14);
+}
+
+.haramara-desk__bubble-seal {
+	display: block;
+	width: 36px;
+	height: 36px;
+	border-radius: 9px;
+}
+
+.haramara-desk__bubble p {
+	margin: 0;
+}
+
+.haramara-desk__bubble-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--hm-bone);
+}
+
+.haramara-desk__bubble-head span:last-child {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--hm-smoke);
+}
+
+.haramara-desk__bubble-text {
+	display: -webkit-box;
+	margin-top: 2px !important;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+	font-size: 14px;
+	line-height: 1.38;
+	overflow-wrap: anywhere;
+	color: var(--hm-bone);
+}
+
+.haramara-desk__bubble-text.is-empty {
+	color: var(--hm-smoke);
+}
+
+.haramara-desk__preview .description {
+	margin: 0.7em 0 0;
+}
+
+/* What was sent. */
+
+.haramara-desk .haramara-empty {
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__sent {
+	margin: 0;
+	padding: 4px 20px;
+	border: 1px solid var(--pf-border);
+	border-radius: var(--pf-radius);
+	background: var(--pf-linen);
+	box-shadow: var(--pf-shadow-soft);
+	list-style: none;
+}
+
+.haramara-desk__sent-item {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) minmax(0, 17rem);
+	gap: 4px 14px;
+	margin: 0;
+	padding: 16px 0;
+	border-bottom: 1px solid var(--pf-border);
+}
+
+.haramara-desk__sent-item:last-child {
+	border-bottom: 0;
+}
+
+.haramara-desk__sent-item p {
+	margin: 0;
+}
+
+.haramara-desk__sent-mark {
+	margin-top: 1px;
+	color: var(--hm-good);
+}
+
+.haramara-desk__sent-item.is-error .haramara-desk__sent-mark,
+.haramara-desk__sent-item.is-partial .haramara-desk__sent-mark {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__sent-item.is-sending .haramara-desk__sent-mark {
+	color: var(--pf-crust-soft);
+	animation: hm-desk-girar 1.4s linear infinite;
+}
+
+@keyframes hm-desk-girar {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.haramara-desk__sent-text {
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__sent-en {
+	margin-top: 2px !important;
+	font-style: italic;
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__sent-meta {
+	margin-top: 5px !important;
+	color: var(--hm-ink-soft);
+}
+
+.haramara-desk__sent-outcome {
+	font-weight: 600;
+	color: var(--hm-good);
+}
+
+.haramara-desk__sent-item.is-error .haramara-desk__sent-outcome,
+.haramara-desk__sent-item.is-partial .haramara-desk__sent-outcome {
+	color: var(--pf-clay-deep);
+}
+
+.haramara-desk__sent-item.is-sending .haramara-desk__sent-outcome {
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__sent-help {
+	margin-top: 4px !important;
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__detail {
+	margin-top: 6px;
+}
+
+.haramara-desk__detail dl {
+	margin: 8px 0;
+}
+
+.haramara-desk__detail dl > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 4px 0;
+}
+
+.haramara-desk__detail dt {
+	color: var(--pf-crust-soft);
+}
+
+.haramara-desk__detail dd {
+	margin: 0;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--pf-crust);
+}
+
+.haramara-desk__detail p {
+	color: var(--hm-ink-soft);
+}
+
+@media (max-width: 960px) {
+	.haramara-desk__cols,
+	.haramara-desk__cols--notice {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.haramara-desk__preview {
+		position: static;
+	}
+}
+
+@media (max-width: 600px) {
+	.haramara-desk__plate {
+		grid-template-columns: minmax(0, 1fr);
+		padding: 18px;
+	}
+
+	.haramara-desk__seals {
+		max-width: 17rem;
+	}
+
+	.haramara-desk__actions .button,
+	.haramara-desk__confirm-actions .button,
+	.haramara-desk__send .button,
+	.haramara-desk .haramara-desk__scan {
+		flex: 1 1 100%;
+		justify-content: center;
+		text-align: center;
+	}
+
+	.haramara-desk__scan-row {
+		display: flex;
+	}
+
+	.haramara-desk__more .button-link {
+		padding: 10px 0;
+	}
+
+	.haramara-desk__sent {
+		padding: 0 14px;
+	}
+
+	.haramara-desk__sent-item {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.haramara-desk__sent-result {
+		grid-column: 2;
+		margin-top: 6px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.haramara-desk__seals li.is-new,
+	.haramara-desk__seals li.is-new img,
+	.haramara-desk__sent-item.is-sending .haramara-desk__sent-mark {
+		animation: none;
+	}
 }
