@@ -105,8 +105,11 @@ manual activation step.
 - **Reward rule** — an owner setting (Haramara → Ajustes → Lealtad). At 0 the
   API only counts and no surface promises a reward; with a goal, a redeem
   spends that many stamps.
-- **wp-admin** — Haramara → Lealtad: counts, a card lookup that stamps and
-  redeems, and the print-ready QR poster for the bar.
+- **wp-admin** — Haramara → Tarjetas y avisos is the daily screen: find a
+  card with the computer's camera (or its pasted link) to stamp and redeem
+  it, and write a notice to the phones that hold the card. Haramara →
+  Lealtad keeps the counts, the status and the print-ready QR poster for the
+  bar.
 - **Wallet pass (Phase 1)** — a signed `.pkpass` store card served by the
   plugin (`GET /app/loyalty/wallet-pass?token=`), gated by four
   `HARAMARA_WALLET_*` wp-config constants. Unconfigured installs answer 503

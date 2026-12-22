@@ -204,7 +204,8 @@ direct/unproxied setups and costs nothing.
 ## Phase 3 (plugin 1.5.0): avisos
 
 The owner can send a short notice to the passes in guests' wallets from
-wp-admin → **Haramara → Lealtad → Avisos** (`Loyalty\Notices`). No new
+wp-admin → **Haramara → Tarjetas y avisos → Avisos** (`Loyalty\Notices`,
+screen in `Admin\LoyaltyDesk`). No new
 configuration: it rides the Phase 2 web service and the same certificate.
 
 How it reaches an iPhone:

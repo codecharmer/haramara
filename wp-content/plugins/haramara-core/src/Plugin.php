@@ -107,6 +107,7 @@ final class Plugin {
 			Admin\Reports::class,
 			Admin\Payments::class,
 			Admin\Loyalty::class,
+			Admin\LoyaltyDesk::class,
 		);
 	}
 

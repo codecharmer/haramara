@@ -148,8 +148,8 @@ test account added in the Google Wallet console):
 1. Open `https://haramara.cafe/lealtad/?google-wallet=1`, create a card, tap
    the Google button, save the pass. In demo mode its title carries
    "[TEST ONLY]" — that is Google's label, and it goes away with step 8.
-2. Stamp the card (scan its QR with a team phone, or wp-admin → Lealtad →
-   Barra) and watch the count change in Google Wallet.
+2. Stamp the card (scan its QR with a team phone, or wp-admin → Tarjetas y
+   avisos) and watch the count change in Google Wallet.
 3. The customer app: install the team's preview build on the same phone (see
    [The customer app before approval](#the-customer-app-before-approval--the-teams-preview-build)),
    open **Lealtad**, tap the Google badge under the QR and save the pass. This
@@ -307,7 +307,7 @@ shows the badge and this one has no further use.
   every endpoint accepts both.
 - **Updates are silent.** A stamp rewrites the pass; no lock-screen
   notification is requested — the same as the Apple pass.
-- **Notices notify.** A notice sent from wp-admin → Lealtad → Avisos
+- **Notices notify.** A notice sent from wp-admin → Tarjetas y avisos → Avisos
   (`Loyalty\Notices`, plugin 1.5.0) is added to each saved pass with
   `loyaltyobject.addmessage` as a `TEXT_AND_NOTIFY` message: text on the
   pass's details screen and an Android notification, in Spanish with the
