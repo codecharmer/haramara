@@ -488,8 +488,12 @@ export interface LoyaltyNotice {
 	text_en: string;
 	/** Unix seconds. */
 	time: number;
-	/** Member key of the ONE card it went to; '' = every pass. */
+	/** Member key of the ONE card it went to; '' = every pass, or a group of cards (see `audience`). */
 	card: string;
+	/** A send to groups: the id of its first notice. 0 for any other notice (absent on pre-1.10.0 servers). */
+	batch?: number;
+	/** The group of cards it went to; null for every pass or one card (absent on pre-1.10.0 servers). */
+	audience?: LoyaltyNoticeAudience | null;
 	/** Phones the notice has been handed over for so far. */
 	sent: number;
 	failed: number;
@@ -499,6 +503,25 @@ export interface LoyaltyNotice {
 	done: boolean;
 	/** "POS" or "POS · <person>" when sent at the counter; '' from wp-admin. */
 	by: string;
+}
+
+/**
+ * The group of cards a notice went to (mirrored from the `Group` shape in
+ * Loyalty\\Notices). Counts only: who was in the group is not kept.
+ */
+export interface LoyaltyNoticeAudience {
+	/** Fewest sellos lit on the cards it went to. */
+	from: number;
+	/** Most sellos lit on the cards it went to. */
+	to: number;
+	/** Cards of this range kept by the send's list of cards to keep (0 when it had none). */
+	included: number;
+	/** Cards of this range left out by the send's list of cards to leave out. */
+	excluded: number;
+	/** Cards the notice was written to. */
+	cards: number;
+	/** Cards skipped because they already showed that exact text. */
+	skipped: number;
 }
 
 /** GET /pos/loyalty/notices — what the counter needs before anyone types. */

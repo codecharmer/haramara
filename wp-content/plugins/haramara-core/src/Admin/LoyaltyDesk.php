@@ -54,7 +54,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Admin screen for stamping cards and sending notices.
  *
- * @phpstan-type Entry array{id:int,es:string,en:string,time:int,user:int,by:string,card:string,wallet:int,wallet_failed:int,wallet_total:int,google:int,google_failed:int,google_total:int,cursor:array{int,int},done:bool}
+ * @phpstan-import-type Entry from Notices
  */
 final class LoyaltyDesk implements Bootable {
 
@@ -129,7 +129,7 @@ final class LoyaltyDesk implements Bootable {
 		}
 
 		$url   = defined( 'HARAMARA_CORE_URL' ) ? HARAMARA_CORE_URL : plugin_dir_url( dirname( __DIR__, 2 ) . '/haramara-core.php' );
-		$ver   = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.9.0';
+		$ver   = defined( 'HARAMARA_CORE_VERSION' ) ? HARAMARA_CORE_VERSION : '1.10.0';
 		$rules = Options::loyalty();
 
 		wp_enqueue_script( self::HANDLE, $url . 'assets/js/admin-loyalty.js', array(), $ver, true );
@@ -602,12 +602,8 @@ final class LoyaltyDesk implements Bootable {
 
 		foreach ( $entries as $entry ) {
 			$outcome = self::outcome( $entry );
-			$meta    = array( self::when( $entry['time'] ) );
-			$meta[]  = '' !== $entry['card']
-				/* translators: %s: short handle of the card. */
-				? sprintf( __( 'Solo a la tarjeta %s', 'haramara-core' ), self::handle( $entry['card'] ) )
-				: __( 'A todos', 'haramara-core' );
-			$sender = self::sender( $entry );
+			$meta    = array( self::when( $entry['time'] ), self::sent_to( $entry ) );
+			$sender  = self::sender( $entry );
 			if ( '' !== $sender ) {
 				$meta[] = $sender;
 			}
@@ -657,7 +653,9 @@ final class LoyaltyDesk implements Bootable {
 			if ( $entry['wallet_failed'] > 0 ) {
 				$rows[ __( 'No se les pudo avisar', 'haramara-core' ) ] = (string) $entry['wallet_failed'];
 			}
-			$rows[ __( 'Tarjetas que ya lo muestran', 'haramara-core' ) ] = (string) WalletWebService::fetched_since( $entry['time'], $entry['card'] );
+			// A group's count is of its own cards, not of every card that
+			// updated since: other groups went out at the same moment.
+			$rows[ __( 'Tarjetas que ya lo muestran', 'haramara-core' ) ] = (string) WalletWebService::fetched_since( $entry['time'], $entry['card'], null !== $entry['audience'] ? $entry['id'] : 0 );
 		}
 		if ( $google ) {
 			/* translators: 1: Google Wallet passes the notice was added to, 2: passes saved when it was sent. */
@@ -760,7 +758,31 @@ final class LoyaltyDesk implements Bootable {
 	 * @param string $member_key The card's key.
 	 */
 	private static function handle( string $member_key ): string {
-		return strtoupper( substr( $member_key, 0, 8 ) );
+		return Members::short_code( $member_key );
+	}
+
+	/**
+	 * Who a sent notice went to, in a few words. A notice to a group of cards
+	 * must never read "A todos": it names its range of sellos.
+	 *
+	 * @param Entry $entry History entry.
+	 */
+	private static function sent_to( array $entry ): string {
+		if ( null !== $entry['audience'] ) {
+			$from = $entry['audience']['from'];
+			$to   = $entry['audience']['to'];
+
+			return $from === $to
+				/* translators: %d: seals lit on the cards it went to. */
+				? sprintf( _n( 'A tarjetas con %d sello', 'A tarjetas con %d sellos', $from, 'haramara-core' ), $from )
+				/* translators: 1: fewest seals lit, 2: most seals lit, on the cards it went to. */
+				: sprintf( __( 'A tarjetas con %1$d a %2$d sellos', 'haramara-core' ), $from, $to );
+		}
+		if ( '' !== $entry['card'] ) {
+			/* translators: %s: short handle of the card. */
+			return sprintf( __( 'Solo a la tarjeta %s', 'haramara-core' ), self::handle( $entry['card'] ) );
+		}
+		return __( 'A todos', 'haramara-core' );
 	}
 
 	/**
@@ -818,7 +840,8 @@ final class LoyaltyDesk implements Bootable {
 	// ---------------------------------------------------------------------
 
 	/**
-	 * Send a notice (admin-post): to every pass, or to one card.
+	 * Send a notice (admin-post): to every pass, or to one card. Any other
+	 * choice is refused.
 	 */
 	public function handle_send_notice(): void {
 		if ( ! BarAccount::allowed() ) {
@@ -828,10 +851,16 @@ final class LoyaltyDesk implements Bootable {
 
 		$es       = isset( $_POST['notice_es'] ) ? sanitize_textarea_field( wp_unslash( (string) $_POST['notice_es'] ) ) : '';
 		$en       = isset( $_POST['notice_en'] ) ? sanitize_textarea_field( wp_unslash( (string) $_POST['notice_en'] ) ) : '';
-		$one_card = isset( $_POST['notice_to'] ) && 'card' === sanitize_key( wp_unslash( (string) $_POST['notice_to'] ) );
+		$to       = isset( $_POST['notice_to'] ) ? sanitize_key( wp_unslash( (string) $_POST['notice_to'] ) ) : '';
+		$one_card = 'card' === $to;
 		$card     = $one_card && isset( $_POST['notice_card'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['notice_card'] ) ) : '';
 
-		if ( $one_card && '' === trim( $card ) ) {
+		if ( 'all' !== $to && ! $one_card ) {
+			// A choice this version does not know — a newer screen left open
+			// across a rollback, a form that lost its field — sends nothing.
+			// Anything that is not "all" must never be read as everyone.
+			$result = new \WP_Error( 'haramara_notice_target_unknown', __( 'No reconocimos a quién iba este aviso, así que no se envió. Actualiza la página y vuelve a intentarlo.', 'haramara-core' ) );
+		} elseif ( $one_card && '' === trim( $card ) ) {
 			// Never fall back to "everyone" when one card was meant.
 			$result = new \WP_Error( 'haramara_notice_card_missing', __( 'Elegiste una sola tarjeta, pero no dijiste cuál. Búscala en «Tarjetas» y toca «Enviarle un aviso», o pega su enlace.', 'haramara-core' ) );
 		} else {

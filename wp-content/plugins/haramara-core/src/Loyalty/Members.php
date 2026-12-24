@@ -465,6 +465,17 @@ final class Members implements Bootable {
 		return sanitize_text_field( $raw );
 	}
 
+	/**
+	 * A card's short code, the handle the team reads a card by ("AB12CD34").
+	 * It is the start of the member key, not a token: nothing can be done to
+	 * a card with it.
+	 *
+	 * @param string $member_key The member's public key.
+	 */
+	public static function short_code( string $member_key ): string {
+		return strtoupper( substr( $member_key, 0, 8 ) );
+	}
+
 	// ---------------------------------------------------------------------
 	// Internals.
 	// ---------------------------------------------------------------------

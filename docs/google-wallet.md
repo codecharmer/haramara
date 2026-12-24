@@ -318,7 +318,10 @@ shows the badge and this one has no further use.
   stamp REPLACES the object, and a replace without it would take the notice
   off the pass. While the integration has no credentials none of this makes a
   call. See [docs/apple-wallet.md](apple-wallet.md#phase-3-plugin-150-avisos)
-  for how notices work overall.
+  for how notices work overall. A notice to groups of cards (plugin 1.10.0,
+  [Phase 5](apple-wallet.md#phase-5-plugin-1100-avisos-a-grupos-de-tarjetas))
+  is added only to the saved passes of the cards in each group
+  (`message_audience()`), the same limit the Apple side applies.
 - **A stamp never waits on Google.** The update runs after the bar's screen
   has its answer. If Google is down the stamp still counts; the pass catches
   up on the next stamp or the next tap on the button.
