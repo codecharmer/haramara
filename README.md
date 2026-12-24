@@ -150,7 +150,7 @@ manual activation step.
 | Area | Routes |
 | --- | --- |
 | Public app | `/app/config` · `/app/orders/{id}` (+push-token) · `/pickup-dates` · `/availability` |
-| Loyalty | `/app/loyalty/{register,card,qr,wallet-pass}` · `/pos/loyalty/{stamp,redeem,undo}` · `/pos/loyalty/notices` · `/pos/loyalty/notice` |
+| Loyalty | `/app/loyalty/{register,card,qr,wallet-pass}` · `/pos/loyalty/{stamp,redeem,undo}` · `/pos/loyalty/notices` · `/pos/loyalty/notice` · `/pos/loyalty/audience` · `/pos/loyalty/notice/groups` |
 | POS (staff) | `/pos/{board,queue,summary,products,walk-in,push-token}` · `/pos/orders/{id}/{accept,transition}` · `/pos/products/{id}/stock` · `/pos/withdrawals` · `/pos/employees` |
 | PassKit Web Service | `/wallet/v1/devices/…/registrations/…` · `/wallet/v1/passes/…` · `/wallet/v1/log` |
 

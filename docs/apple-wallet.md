@@ -356,3 +356,68 @@ fallback without a strip; 304 before a design bump and 200 after, with both
 stand-in phones nudged once. **Not checked: how Wallet itself draws the pass
 on an iPhone** — the strip's place under the logo and the caption under the
 QR follow Apple's documented layout, and only a real phone shows them.
+
+## Phase 5 (plugin 1.10.0): avisos a grupos de tarjetas
+
+The server can send a notice to **groups of cards chosen by sellos**, each
+group with its own text. No screen offers it yet: this phase is the engine
+and its two routes.
+
+Why it is not a filter on the notice to everyone: that notice lives in ONE
+shared option that every pass reads, so a card "left out" would still show it
+the next time its pass redraws — its next sello. A group's notice is written
+on each card instead (`_haramara_notice`, with its id beside it in
+`_haramara_notice_id`), before the first phone is nudged, and only the phones
+of the cards that carry that id are nudged.
+
+- **Sellos means the seals lit on the card now** (`Audience::sellos()`, which
+  asks `SealStrip::track()`): 12 stamps with no reward rule is 2, a full card
+  is 10, and with a rule the count follows the balance. One place decides it;
+  change it there.
+- **A group is fixed when it is sent.** A card that reaches that number of
+  sellos afterwards does not get the notice.
+- `GET pos/loyalty/audience` — the full card's size and, per card a phone
+  holds, its id, short code, sellos lit and phones. No card token and no
+  member key; `no-store`.
+- `POST pos/loyalty/notice/groups` — `groups` (up to five: `from`, `to`,
+  `text`, optional `text_en`), optional `include` / `exclude` (ids from the
+  audience; exclude wins), plus `authorization` and `idempotency_key` as on
+  `POST pos/loyalty/notice`. It answers `batch` (the id of the send's first
+  notice) and one row per group, in the order asked.
+- **It has its own route on purpose.** A field added to `POST
+  pos/loyalty/notice` would be ignored by a server that does not know it yet,
+  and a notice meant for a few cards would go to every pass. An unknown route
+  answers 404 and sends nothing. For the same reason wp-admin's form handler
+  now refuses a "send to" choice it does not know.
+- **Everything is checked before anything is stored**: the ranges, that no
+  two groups share a number of sellos (a card shows one notice), every text,
+  and that every card named exists.
+- A card that already shows a group's exact text is skipped and counted
+  (`audience.skipped`): iOS would update it in silence. If that leaves nobody
+  the send is refused as a duplicate. A group that reaches no card comes back
+  with id 0 and is not stored; the others go out.
+- The history keeps one entry per group, with the range and the counts
+  (`audience`) — never the list of cards.
+- **A later notice to everyone replaces a group's notice** on its cards, and
+  the other way round: a card shows whichever is newer.
+- The groups of one send share the five-second budget of the request; what
+  is left continues on WP-Cron from where it stopped, as before.
+
+Rolling back to a plugin older than 1.10.0: wait until no notice reads
+«Enviando…». An older version does not know a group's entry and would finish
+delivering it as a notice to everyone: every phone is nudged to refresh. The
+text stays on the group's cards only, so the other phones refresh in silence.
+
+Avisos a grupos — checked locally (WordPress Playground,
+`haramara_wallet_pre_push` standing in for APNs, a local answer standing in
+for Google): cards at 2, 3, 4 and 12 sellos landing in the right groups, with
+and without a reward rule (goals of 10 and 5); cards outside a group, and a
+card that reached the range after the send, still without the notice after
+their next sello; keep and leave out; 60 phones across two groups with a slow
+push service — the request stopped part way and WP-Cron finished it, each
+phone pushed once; a replayed key sending nothing; every refusal storing
+nothing. On production's MySQL only the query that picks a group's phones
+was run, read-only and with a notice id that matches nothing (it joins the
+registrations table to the cards' meta; both columns share a collation).
+**Not checked: a real iPhone, real APNs, real Google, or a real send on
+MySQL.**

@@ -359,6 +359,76 @@ final class GoogleWallet implements Bootable {
 	 * @return array{sent:int,failed:int,last_id:int,done:bool}
 	 */
 	public function message_batch( array $notice, int $after_id, int $limit, float $deadline = 0.0 ): array {
+		global $wpdb;
+
+		return $this->message_page(
+			$notice,
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id ASC LIMIT %d",
+				self::META_OBJECT,
+				$after_id,
+				$limit
+			),
+			$after_id,
+			$limit,
+			$deadline
+		);
+	}
+
+	/**
+	 * Add a notice to one batch of the saved passes of ONE group: the cards
+	 * the notice was written to (Notices::META_NOTICE_ID). Used by Notices
+	 * for a send to groups; the same limit WalletWebService::push_audience()
+	 * applies to Apple's devices. Does nothing without credentials.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice    Notice being delivered.
+	 * @param int                               $notice_id The group's notice.
+	 * @param int                               $after_id  Only members with a larger post ID.
+	 * @param int                               $limit     Batch size.
+	 * @param float                             $deadline  microtime() after which no new call is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	public function message_audience( array $notice, int $notice_id, int $after_id, int $limit, float $deadline = 0.0 ): array {
+		if ( $notice_id <= 0 ) {
+			// No group named: nobody, never everybody.
+			return array(
+				'sent'    => 0,
+				'failed'  => 0,
+				'last_id' => $after_id,
+				'done'    => true,
+			);
+		}
+
+		global $wpdb;
+
+		return $this->message_page(
+			$notice,
+			$wpdb->prepare(
+				"SELECT DISTINCT o.post_id FROM {$wpdb->postmeta} o INNER JOIN {$wpdb->postmeta} n ON n.post_id = o.post_id AND n.meta_key = %s AND n.meta_value = %s WHERE o.meta_key = %s AND o.post_id > %d ORDER BY o.post_id ASC LIMIT %d",
+				Notices::META_NOTICE_ID,
+				(string) $notice_id,
+				self::META_OBJECT,
+				$after_id,
+				$limit
+			),
+			$after_id,
+			$limit,
+			$deadline
+		);
+	}
+
+	/**
+	 * Add a notice to one page of saved passes, selected by a prepared query
+	 * that returns member post IDs in ascending order, at most $limit rows.
+	 *
+	 * @param array{id:int,es:string,en:string} $notice   Notice being delivered.
+	 * @param string                            $query    Prepared SELECT.
+	 * @param int                               $after_id The cursor the query started after.
+	 * @param int                               $limit    The query's LIMIT.
+	 * @param float                             $deadline microtime() after which no new call is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	private function message_page( array $notice, string $query, int $after_id, int $limit, float $deadline ): array {
 		$result = array(
 			'sent'    => 0,
 			'failed'  => 0,
@@ -372,14 +442,7 @@ final class GoogleWallet implements Bootable {
 		}
 
 		global $wpdb;
-		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- keyset pagination over one meta key; WP_Query cannot express `post_id > n` cheaply.
-			$wpdb->prepare(
-				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id ASC LIMIT %d",
-				self::META_OBJECT,
-				$after_id,
-				$limit
-			)
-		);
+		$ids = $wpdb->get_col( $query ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- keyset pagination over meta keys; prepared by the two callers above.
 		if ( array() === $ids ) {
 			return $result;
 		}

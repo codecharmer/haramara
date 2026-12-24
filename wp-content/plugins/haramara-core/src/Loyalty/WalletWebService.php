@@ -6,9 +6,10 @@
  * themselves: devices register here (the pass carries webServiceURL +
  * authenticationToken, see WalletPass::pass_definition()), every stamp or
  * redeem fires an APNs push, and Wallet silently re-fetches the latest pass.
- * A notice (Notices) nudges devices the same way — every registered one, or
- * those of a single card; the re-fetched pass carries the new "Aviso" field,
- * whose changeMessage is what iOS shows on the lock screen.
+ * A notice (Notices) nudges devices the same way — every registered one,
+ * those of a single card, or those of the cards in one group; the re-fetched
+ * pass carries the new "Aviso" field, whose changeMessage is what iOS shows
+ * on the lock screen.
  * The push channel authenticates with the SAME Pass Type ID certificate that
  * signs the passes — no new configuration beyond Phase 1's constants.
  *
@@ -498,6 +499,77 @@ final class WalletWebService implements Bootable {
 	 * @return array{sent:int,failed:int,last_id:int,done:bool}
 	 */
 	public function push_batch( int $after_id, int $limit, float $deadline = 0.0 ): array {
+		global $wpdb;
+		$table = self::table();
+
+		return $this->push_page(
+			$wpdb->prepare(
+				"SELECT id, push_token FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
+				$after_id,
+				$limit
+			),
+			$after_id,
+			$limit,
+			$deadline
+		);
+	}
+
+	/**
+	 * Nudge one batch of the devices that hold a card of ONE group: the cards
+	 * a notice was written to (Notices::META_NOTICE_ID). Used by Notices for
+	 * a send to groups. The same paging as push_batch(), by registration id,
+	 * so a delivery that stops resumes after the last phone it tried.
+	 *
+	 * A card given a newer notice since then no longer matches and is left
+	 * alone: that notice's own delivery nudges it.
+	 *
+	 * @param int   $notice_id The group's notice.
+	 * @param int   $after_id  Only registrations with a larger id.
+	 * @param int   $limit     Batch size.
+	 * @param float $deadline  microtime() after which no new push is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	public function push_audience( int $notice_id, int $after_id, int $limit, float $deadline = 0.0 ): array {
+		if ( $notice_id <= 0 ) {
+			// No group named: nobody, never everybody.
+			return array(
+				'sent'    => 0,
+				'failed'  => 0,
+				'last_id' => $after_id,
+				'done'    => true,
+			);
+		}
+
+		global $wpdb;
+		$table = self::table();
+
+		return $this->push_page(
+			$wpdb->prepare(
+				// DISTINCT: a card must nudge each of its phones once even if a meta row were ever doubled.
+				"SELECT DISTINCT d.id, d.push_token FROM {$table} d INNER JOIN {$wpdb->postmeta} k ON k.meta_key = %s AND k.meta_value = d.serial INNER JOIN {$wpdb->postmeta} n ON n.post_id = k.post_id AND n.meta_key = %s AND n.meta_value = %s WHERE d.id > %d ORDER BY d.id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
+				Members::META_KEY,
+				Notices::META_NOTICE_ID,
+				(string) $notice_id,
+				$after_id,
+				$limit
+			),
+			$after_id,
+			$limit,
+			$deadline
+		);
+	}
+
+	/**
+	 * Push one page of registrations, selected by a prepared query that
+	 * returns (id, push_token) in ascending id order, at most $limit rows.
+	 *
+	 * @param string $query    Prepared SELECT.
+	 * @param int    $after_id The cursor the query started after.
+	 * @param int    $limit    The query's LIMIT.
+	 * @param float  $deadline microtime() after which no new push is started (0 = none).
+	 * @return array{sent:int,failed:int,last_id:int,done:bool}
+	 */
+	private function push_page( string $query, int $after_id, int $limit, float $deadline ): array {
 		$result = array(
 			'sent'    => 0,
 			'failed'  => 0,
@@ -511,14 +583,7 @@ final class WalletWebService implements Bootable {
 		}
 
 		global $wpdb;
-		$table = self::table();
-		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom registrations table.
-			$wpdb->prepare(
-				"SELECT id, push_token FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant.
-				$after_id,
-				$limit
-			)
-		);
+		$rows = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- custom registrations table; prepared by the two callers above.
 
 		if ( ! is_array( $rows ) || array() === $rows ) {
 			return $result;
@@ -755,16 +820,30 @@ final class WalletWebService implements Bootable {
 	 * How many cards had their pass downloaded by a device since a moment —
 	 * the passes that already carry whatever changed then.
 	 *
-	 * @param int    $since  Unix time.
-	 * @param string $serial Count this one card only ('' = every card).
+	 * @param int    $since     Unix time.
+	 * @param string $serial    Count this one card only ('' = every card).
+	 * @param int    $notice_id Count only the cards that carry this notice — one group of a send to groups (0 = every card).
 	 */
-	public static function fetched_since( int $since, string $serial = '' ): int {
+	public static function fetched_since( int $since, string $serial = '', int $notice_id = 0 ): int {
 		if ( '' !== $serial ) {
 			$member_id = ( Plugin::instance()->get( Members::class ) ?? new Members() )->member_id_for_key( $serial );
 			return $member_id > 0 && (int) get_post_meta( $member_id, self::META_FETCHED, true ) >= $since ? 1 : 0;
 		}
 
 		global $wpdb;
+
+		if ( $notice_id > 0 ) {
+			return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one count over two meta keys; a meta_query would load posts.
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->postmeta} f INNER JOIN {$wpdb->postmeta} n ON n.post_id = f.post_id AND n.meta_key = %s AND n.meta_value = %s WHERE f.meta_key = %s AND f.meta_value + 0 >= %d",
+					Notices::META_NOTICE_ID,
+					(string) $notice_id,
+					self::META_FETCHED,
+					$since
+				)
+			);
+		}
+
 		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one count over one meta key; a meta_query would load posts.
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value + 0 >= %d",

@@ -17,9 +17,18 @@
  * A guest who only has the web card receives nothing: there is no channel to
  * a browser tab. (Web Push is a recorded follow-up.)
  *
- * A notice goes to every pass, or to ONE card — the way to try a notice on a
- * single phone before everybody gets it. What a pass shows is the newer of
- * the last broadcast and the last notice sent to that card alone.
+ * A notice goes to every pass, to ONE card — the way to try a notice on a
+ * single phone before everybody gets it — or to GROUPS of cards chosen by the
+ * sellos lit on them, each group with its own text (send_groups(), Audience).
+ * What a pass shows is the newer of the last broadcast and the last notice
+ * written to that card.
+ *
+ * A broadcast lives in one option every pass reads, so it cannot leave a card
+ * out: skipping a card's push would only postpone the text to its next stamp,
+ * when iOS would announce it. A group's notice is therefore written to each
+ * of its cards, exactly like a notice to one card, BEFORE the first push. The
+ * group is fixed at that moment: a card that earns another sello while the
+ * delivery is still running keeps the notice it was given.
  *
  * Delivery never depends on one long request: sending starts a small first
  * batch inline — enough that the screen shows real numbers — and hands the
@@ -33,8 +42,11 @@
  * promises nothing either (PRODUCT.md).
  *
  * Storage: the broadcast in force in one option, a card's own notice in its
- * meta, and the last KEEP notices with their delivery counts in a second
- * option that only the admin screen and the dispatcher read.
+ * meta (with the notice's id beside it as a plain number, which is how a
+ * group's delivery finds its cards), and the last KEEP notices with their
+ * delivery counts in a second option that only the admin screen and the
+ * dispatcher read. A send to groups stores one entry per group; of who was in
+ * a group it keeps counts, never the cards.
  *
  * @package Haramara\Core
  */
@@ -55,8 +67,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Notices to cardholders: storage and batched delivery.
  *
  * @phpstan-type Notice array{id:int,es:string,en:string,time:int}
- * @phpstan-type Entry array{id:int,es:string,en:string,time:int,user:int,by:string,card:string,wallet:int,wallet_failed:int,wallet_total:int,google:int,google_failed:int,google_total:int,cursor:array{0:int,1:int},done:bool}
+ * @phpstan-type Group array{from:int,to:int,included:int,excluded:int,cards:int,skipped:int}
+ * @phpstan-type Entry array{id:int,es:string,en:string,time:int,user:int,by:string,card:string,batch:int,audience:Group|null,wallet:int,wallet_failed:int,wallet_total:int,google:int,google_failed:int,google_total:int,cursor:array{0:int,1:int},done:bool}
  * @phpstan-type Progress array{wallet:int,wallet_failed:int,google:int,google_failed:int,cursor:array{0:int,1:int},done:bool}
+ * @phpstan-type Wanted array{from:int,to:int,es:string,en:string}
+ * @phpstan-type Planned array{es:string,en:string,audience:Group,targets:array<int,int>,wallet_total:int,google_total:int}
  */
 final class Notices implements Bootable {
 
@@ -66,11 +81,24 @@ final class Notices implements Bootable {
 	/** Option: what was sent and how its delivery went, newest first. */
 	public const OPTION_HISTORY = 'haramara_loyalty_notices';
 
-	/** Member meta: the last notice sent to this card alone (id, es, en, time). */
+	/** Member meta: the last notice written to this card — its own, or its group's (id, es, en, time). */
 	public const META_NOTICE = '_haramara_notice';
+
+	/**
+	 * Member meta: that notice's id as a plain number. A group's delivery
+	 * finds its cards by it (WalletWebService::push_audience()), which the
+	 * serialized notice beside it cannot be searched for.
+	 */
+	public const META_NOTICE_ID = '_haramara_notice_id';
 
 	/** Longest notice text. A lock-screen notification truncates near here. */
 	public const MAX_LENGTH = 160;
+
+	/** Most groups in one send. */
+	public const MAX_GROUPS = 5;
+
+	/** Most cards a send may name to keep, and to leave out. */
+	public const MAX_CHOSEN = 1000;
 
 	/** How many past notices to keep. */
 	private const KEEP = 30;
@@ -194,16 +222,9 @@ final class Notices implements Bootable {
 		$en = self::clean( $en );
 		$by = self::clean( $by );
 
-		if ( '' === $es ) {
-			return new \WP_Error( 'haramara_notice_empty', __( 'Escribe el aviso antes de enviarlo.', 'haramara-core' ), array( 'status' => 400 ) );
-		}
-		if ( mb_strlen( $es ) > self::MAX_LENGTH || mb_strlen( $en ) > self::MAX_LENGTH ) {
-			return new \WP_Error(
-				'haramara_notice_too_long',
-				/* translators: %d: maximum number of characters. */
-				sprintf( __( 'El aviso no puede pasar de %d caracteres.', 'haramara-core' ), self::MAX_LENGTH ),
-				array( 'status' => 400 )
-			);
+		$refused = self::text_refused( $es, $en );
+		if ( null !== $refused ) {
+			return $refused;
 		}
 
 		$member_id  = 0;
@@ -250,6 +271,8 @@ final class Notices implements Bootable {
 					'user'          => $user,
 					'by'            => $by,
 					'card'          => $member_key,
+					'batch'         => 0,
+					'audience'      => null,
 					'wallet'        => 0,
 					'wallet_failed' => 0,
 					'wallet_total'  => $wallet_total,
@@ -273,29 +296,236 @@ final class Notices implements Bootable {
 			'time' => $entry['time'],
 		);
 		if ( '' !== $member_key ) {
-			update_post_meta( $member_id, self::META_NOTICE, $notice );
+			self::put_on_card( $member_id, $notice );
 		} else {
 			update_option( self::OPTION_CURRENT, $notice, false );
 		}
 
+		$this->start( array( $entry['id'] ) );
+
+		return self::find( $entry['id'] ) ?? $entry;
+	}
+
+	/**
+	 * Record one notice per group of cards and start delivering them.
+	 *
+	 * A group is the cards with `from` to `to` sellos lit (Audience::sellos())
+	 * that a phone holds, narrowed to the cards to keep when any are named,
+	 * minus the cards to leave out. Everything is checked before anything is
+	 * stored, so a send never goes out half valid.
+	 *
+	 * A card that already shows a group's exact text is skipped and counted:
+	 * iOS would update it in silence. A group left with no card is answered
+	 * with id 0 and is not stored; the others go out.
+	 *
+	 * @param array<mixed> $groups One per group: from, to, text, and optionally text_en.
+	 * @param array<mixed> $only   Member ids to keep; empty keeps every card of each range.
+	 * @param array<mixed> $except Member ids to leave out. Wins over $only.
+	 * @param string       $by     Where it was sent from when not wp-admin ("POS · Ana"); '' from wp-admin.
+	 * @return array<int,Entry>|\WP_Error One per group, in the order asked, with the first batch's counts.
+	 */
+	public function send_groups( array $groups, array $only = array(), array $except = array(), string $by = '' ): array|\WP_Error {
+		$by = self::clean( $by );
+
+		$wanted = self::groups_wanted( $groups );
+		if ( is_wp_error( $wanted ) ) {
+			return $wanted;
+		}
+
+		$only   = self::chosen( $only );
+		$except = self::chosen( $except );
+		if ( is_wp_error( $only ) ) {
+			return $only;
+		}
+		if ( is_wp_error( $except ) ) {
+			return $except;
+		}
+		if ( array() !== Audience::unknown( array_merge( $only, $except ) ) ) {
+			return new \WP_Error( 'haramara_notice_cards_unknown', __( 'Una de las tarjetas elegidas ya no existe. Actualiza la lista y vuelve a elegir.', 'haramara-core' ), array( 'status' => 400 ) );
+		}
+
+		// Who each group reaches, decided once: the same list answers every
+		// group, so no card can be counted under two readings of "now".
+		$cards   = Audience::reachable();
+		$planned = array();
+		$reached = 0;
+		$skipped = 0;
+
+		foreach ( $wanted as $group ) {
+			$pick    = Audience::pick( $cards, $group['from'], $group['to'], $only, $except );
+			$targets = array();
+			$wallet  = 0;
+			$google  = 0;
+			$same    = 0;
+
+			foreach ( $pick['cards'] as $card ) {
+				// Wallet only notifies when the field's VALUE changes.
+				$showing = self::for_member( $card['id'] );
+				if ( null !== $showing && $showing['es'] === $group['es'] ) {
+					++$same;
+					continue;
+				}
+				$targets[] = $card['id'];
+				$wallet   += $card['wallet'];
+				$google   += $card['google'];
+			}
+
+			$reached  += count( $targets );
+			$skipped  += $same;
+			$planned[] = array(
+				'es'           => $group['es'],
+				'en'           => $group['en'],
+				'audience'     => array(
+					'from'     => $group['from'],
+					'to'       => $group['to'],
+					'included' => $pick['included'],
+					'excluded' => $pick['excluded'],
+					'cards'    => count( $targets ),
+					'skipped'  => $same,
+				),
+				'targets'      => $targets,
+				'wallet_total' => $wallet,
+				'google_total' => $google,
+			);
+		}
+
+		if ( 0 === $reached ) {
+			return $skipped > 0
+				? new \WP_Error( 'haramara_notice_duplicate', __( 'Esas tarjetas ya muestran ese mismo aviso. Cambia el texto para que vuelva a notificarse.', 'haramara-core' ), array( 'status' => 409 ) )
+				: new \WP_Error( 'haramara_notice_nobody', __( 'Ninguna tarjeta de esos grupos está en Wallet: no hay teléfonos a los que avisar.', 'haramara-core' ), array( 'status' => 409 ) );
+		}
+
+		$user   = get_current_user_id();
+		$stored = self::with_history(
+			static function ( array $history ) use ( $planned, $user, $by ): array {
+				$last  = $history[0] ?? null;
+				$next  = null === $last ? 1 : $last['id'] + 1;
+				$batch = $next;
+				// One moment for the whole send, later than the notice before
+				// it: a device asks for "passes changed SINCE" the last moment
+				// it knows. The groups share no card, so they need no order.
+				$time    = null === $last ? time() : max( time(), $last['time'] + 1 );
+				$entries = array();
+
+				foreach ( $planned as $index => $group ) {
+					if ( array() === $group['targets'] ) {
+						continue;
+					}
+					$entry = array(
+						'id'            => $next,
+						'es'            => $group['es'],
+						'en'            => $group['en'],
+						'time'          => $time,
+						'user'          => $user,
+						'by'            => $by,
+						'card'          => '',
+						'batch'         => $batch,
+						'audience'      => $group['audience'],
+						'wallet'        => 0,
+						'wallet_failed' => 0,
+						'wallet_total'  => $group['wallet_total'],
+						'google'        => 0,
+						'google_failed' => 0,
+						'google_total'  => $group['google_total'],
+						'cursor'        => array( $group['wallet_total'] > 0 ? 0 : self::DONE, $group['google_total'] > 0 ? 0 : self::DONE ),
+						'done'          => false,
+					);
+					++$next;
+
+					array_unshift( $history, $entry );
+					$entries[ $index ] = $entry;
+				}
+
+				return array( array_slice( $history, 0, self::KEEP ), $entries );
+			}
+		);
+
+		// Every card of every group carries its text before any phone is told
+		// to come for it: a phone that holds two of these cards fetches both
+		// on the first push it gets.
+		foreach ( $stored as $index => $entry ) {
+			$notice = array(
+				'id'   => $entry['id'],
+				'es'   => $entry['es'],
+				'en'   => $entry['en'],
+				'time' => $entry['time'],
+			);
+			foreach ( $planned[ $index ]['targets'] as $member_id ) {
+				self::put_on_card( $member_id, $notice );
+			}
+		}
+
+		$this->start( array_values( array_column( $stored, 'id' ) ) );
+
+		$first   = reset( $stored );
+		$results = array();
+		foreach ( $planned as $index => $group ) {
+			if ( isset( $stored[ $index ] ) ) {
+				$results[] = self::find( $stored[ $index ]['id'] ) ?? $stored[ $index ];
+				continue;
+			}
+			// Reached nobody: reported, never stored.
+			$results[] = array(
+				'id'            => 0,
+				'es'            => $group['es'],
+				'en'            => $group['en'],
+				'time'          => false === $first ? time() : $first['time'],
+				'user'          => $user,
+				'by'            => $by,
+				'card'          => '',
+				'batch'         => false === $first ? 0 : $first['batch'],
+				'audience'      => $group['audience'],
+				'wallet'        => 0,
+				'wallet_failed' => 0,
+				'wallet_total'  => 0,
+				'google'        => 0,
+				'google_failed' => 0,
+				'google_total'  => 0,
+				'cursor'        => array( self::DONE, self::DONE ),
+				'done'          => true,
+			);
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Deliver the first batches of the notices just stored, inside one shared
+	 * time budget, and leave whatever remains to cron.
+	 *
+	 * @param array<int,int> $notice_ids Notices to start, in order.
+	 */
+	private function start( array $notice_ids ): void {
 		// Safety net: if this request dies mid-batch (timeout, fatal), cron
 		// resumes from the last batch that recorded itself. A repeated send is
 		// harmless: Apple Wallet only notifies on a changed value, and Google
 		// is given the same message id.
-		$args = array( $entry['id'] );
-		wp_schedule_single_event( time() + self::RESTART_AFTER, self::HOOK, $args );
-
-		$this->run( $entry['id'], self::INLINE_BATCH, self::INLINE_BUDGET );
-
-		wp_clear_scheduled_hook( self::HOOK, $args );
-
-		$after = self::find( $entry['id'] ) ?? $entry;
-		if ( ! $after['done'] ) {
-			wp_schedule_single_event( time(), self::HOOK, $args );
-			spawn_cron();
+		foreach ( $notice_ids as $notice_id ) {
+			wp_schedule_single_event( time() + self::RESTART_AFTER, self::HOOK, array( $notice_id ) );
 		}
 
-		return $after;
+		$deadline = microtime( true ) + self::INLINE_BUDGET;
+		foreach ( $notice_ids as $notice_id ) {
+			$left = $deadline - microtime( true );
+			if ( $left <= 0 ) {
+				break; // Out of time: cron takes the notices not started.
+			}
+			$this->run( $notice_id, self::INLINE_BATCH, $left );
+		}
+
+		$pending = false;
+		foreach ( $notice_ids as $notice_id ) {
+			wp_clear_scheduled_hook( self::HOOK, array( $notice_id ) );
+
+			$after = self::find( $notice_id );
+			if ( null !== $after && ! $after['done'] ) {
+				wp_schedule_single_event( time(), self::HOOK, array( $notice_id ) );
+				$pending = true;
+			}
+		}
+		if ( $pending ) {
+			spawn_cron();
+		}
 	}
 
 	/**
@@ -378,9 +608,16 @@ final class Notices implements Bootable {
 			'done'          => false,
 		);
 		$one_card = '' !== $entry['card'];
+		// A group's entry must never be read as "everyone": it goes only to
+		// the cards that carry its id. Tested before the broadcast branch on
+		// purpose, and entry() keeps `audience` for exactly this.
+		$group = null !== $entry['audience'];
 
 		if ( self::DONE !== $wallet_after ) {
-			if ( $one_card ) {
+			if ( $group ) {
+				$result       = $this->wallet()->push_audience( $entry['id'], $wallet_after, $limit, $deadline );
+				$wallet_after = $result['done'] ? self::DONE : $result['last_id'];
+			} elseif ( $one_card ) {
 				$result       = $this->wallet()->push_serial( $entry['card'] );
 				$wallet_after = self::DONE;
 			} else {
@@ -392,7 +629,10 @@ final class Notices implements Bootable {
 		}
 
 		if ( self::DONE !== $google_after ) {
-			if ( $one_card ) {
+			if ( $group ) {
+				$result       = $this->google()->message_audience( $entry, $entry['id'], $google_after, $limit, $deadline );
+				$google_after = $result['done'] ? self::DONE : $result['last_id'];
+			} elseif ( $one_card ) {
 				$result       = $this->google()->message_member( $entry, self::members()->member_id_for_key( $entry['card'] ) );
 				$google_after = self::DONE;
 			} else {
@@ -471,6 +711,142 @@ final class Notices implements Bootable {
 	}
 
 	/**
+	 * Why a notice's text cannot be sent, or null when it can.
+	 *
+	 * @param string $es Spanish text, already cleaned.
+	 * @param string $en English text, already cleaned.
+	 */
+	private static function text_refused( string $es, string $en ): ?\WP_Error {
+		if ( '' === $es ) {
+			return new \WP_Error( 'haramara_notice_empty', __( 'Escribe el aviso antes de enviarlo.', 'haramara-core' ), array( 'status' => 400 ) );
+		}
+		if ( mb_strlen( $es ) > self::MAX_LENGTH || mb_strlen( $en ) > self::MAX_LENGTH ) {
+			return new \WP_Error(
+				'haramara_notice_too_long',
+				/* translators: %d: maximum number of characters. */
+				sprintf( __( 'El aviso no puede pasar de %d caracteres.', 'haramara-core' ), self::MAX_LENGTH ),
+				array( 'status' => 400 )
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * The groups of a send, checked whole: how many, each range, each text,
+	 * and that no two ranges share a number of sellos.
+	 *
+	 * @param array<mixed> $groups Raw groups: from, to, text, text_en.
+	 * @return array<int,Wanted>|\WP_Error
+	 */
+	private static function groups_wanted( array $groups ): array|\WP_Error {
+		if ( array() === $groups ) {
+			return new \WP_Error( 'haramara_notice_groups_empty', __( 'Agrega al menos un grupo antes de enviar.', 'haramara-core' ), array( 'status' => 400 ) );
+		}
+		if ( count( $groups ) > self::MAX_GROUPS ) {
+			return new \WP_Error(
+				'haramara_notice_groups_many',
+				/* translators: %d: maximum number of groups. */
+				sprintf( __( 'Un envío admite hasta %d grupos.', 'haramara-core' ), self::MAX_GROUPS ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$size   = Audience::size();
+		$wanted = array();
+
+		foreach ( $groups as $group ) {
+			$from = is_array( $group ) ? self::whole( $group['from'] ?? null ) : null;
+			$to   = is_array( $group ) ? self::whole( $group['to'] ?? null ) : null;
+
+			if ( ! is_array( $group ) || null === $from || null === $to || $from > $to || $to > $size ) {
+				return new \WP_Error(
+					'haramara_notice_group_range',
+					/* translators: %d: seals on a full card. */
+					sprintf( __( 'Cada grupo va de un número de sellos a otro, entre 0 y %d.', 'haramara-core' ), $size ),
+					array( 'status' => 400 )
+				);
+			}
+
+			$es = self::clean( is_scalar( $group['text'] ?? null ) ? (string) $group['text'] : '' );
+			$en = self::clean( is_scalar( $group['text_en'] ?? null ) ? (string) $group['text_en'] : '' );
+
+			$refused = self::text_refused( $es, $en );
+			if ( null !== $refused ) {
+				return $refused;
+			}
+
+			$wanted[] = array(
+				'from' => $from,
+				'to'   => $to,
+				'es'   => $es,
+				'en'   => $en,
+			);
+		}
+
+		if ( Audience::overlapping( $wanted ) ) {
+			return new \WP_Error( 'haramara_notice_groups_overlap', __( 'Dos grupos comparten un número de sellos. Una tarjeta solo muestra un aviso: sepáralos para que cada tarjeta quede en un solo grupo.', 'haramara-core' ), array( 'status' => 400 ) );
+		}
+
+		return $wanted;
+	}
+
+	/**
+	 * A list of cards named by a send, as member ids — or a refusal when it
+	 * holds anything that is not one. Never quietly dropped: a send asked to
+	 * leave a card out must not go ahead without knowing which.
+	 *
+	 * @param array<mixed> $ids Raw ids.
+	 * @return array<int,int>|\WP_Error
+	 */
+	private static function chosen( array $ids ): array|\WP_Error {
+		$refusal = new \WP_Error( 'haramara_notice_cards_invalid', __( 'La lista de tarjetas elegidas no se entiende. Actualiza la pantalla y vuelve a elegir.', 'haramara-core' ), array( 'status' => 400 ) );
+
+		if ( count( $ids ) > self::MAX_CHOSEN ) {
+			return $refusal;
+		}
+
+		$chosen = array();
+		foreach ( $ids as $id ) {
+			$id = self::whole( $id );
+			if ( null === $id || $id < 1 ) {
+				return $refusal;
+			}
+			$chosen[ $id ] = $id;
+		}
+
+		return array_values( $chosen );
+	}
+
+	/**
+	 * A whole number of zero or more as it arrives from a form or JSON, or
+	 * null when the value is not one ("2" and 2 are; "2.5", "dos" and -1 are not).
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	private static function whole( $value ): ?int {
+		if ( is_int( $value ) ) {
+			return $value >= 0 ? $value : null;
+		}
+		if ( is_string( $value ) && 1 === preg_match( '/^\d{1,9}$/', $value ) ) {
+			return (int) $value;
+		}
+		return null;
+	}
+
+	/**
+	 * Write a notice on one card: the text its pass shows, and the notice's
+	 * id beside it. The only writer of the pair, for a card of its own and
+	 * for every card of a group alike.
+	 *
+	 * @param int    $member_id Member post ID.
+	 * @param Notice $notice    Notice the card now carries.
+	 */
+	private static function put_on_card( int $member_id, array $notice ): void {
+		update_post_meta( $member_id, self::META_NOTICE, $notice );
+		update_post_meta( $member_id, self::META_NOTICE_ID, $notice['id'] );
+	}
+
+	/**
 	 * A stored notice in its exact shape, or null when the value is not one.
 	 *
 	 * @param mixed $stored Option or meta value.
@@ -496,6 +872,7 @@ final class Notices implements Bootable {
 	 */
 	private static function entry( array $stored ): array {
 		$cursor = is_array( $stored['cursor'] ?? null ) ? array_values( $stored['cursor'] ) : array();
+		$group  = $stored['audience'] ?? null;
 
 		return array(
 			'id'            => (int) ( $stored['id'] ?? 0 ),
@@ -505,6 +882,19 @@ final class Notices implements Bootable {
 			'user'          => (int) ( $stored['user'] ?? 0 ),
 			'by'            => is_string( $stored['by'] ?? null ) ? $stored['by'] : '',
 			'card'          => is_string( $stored['card'] ?? null ) ? $stored['card'] : '',
+			// Kept on purpose: this function drops what it does not name, and
+			// an entry that lost `audience` would be delivered to everyone.
+			'batch'         => (int) ( $stored['batch'] ?? 0 ),
+			'audience'      => is_array( $group )
+				? array(
+					'from'     => (int) ( $group['from'] ?? 0 ),
+					'to'       => (int) ( $group['to'] ?? 0 ),
+					'included' => (int) ( $group['included'] ?? 0 ),
+					'excluded' => (int) ( $group['excluded'] ?? 0 ),
+					'cards'    => (int) ( $group['cards'] ?? 0 ),
+					'skipped'  => (int) ( $group['skipped'] ?? 0 ),
+				)
+				: null,
 			'wallet'        => (int) ( $stored['wallet'] ?? 0 ),
 			'wallet_failed' => (int) ( $stored['wallet_failed'] ?? 0 ),
 			'wallet_total'  => (int) ( $stored['wallet_total'] ?? 0 ),

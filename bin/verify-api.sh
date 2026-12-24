@@ -37,6 +37,10 @@
 #      at serve-time, removing a line restocks + writes a tab_id ledger row,
 #      the shift refuses to close over an open tab, and settling the tab
 #      creates the order WITHOUT double-decrementing stock
+#  19. Store API modifiers: reprice, item_data, distinct lines per selection
+#  20. avisos a grupos de tarjetas: both routes refuse anonymous calls, the
+#      audience carries no card token, and a send that is not valid is refused
+#      whole. Refusals only — this script never sends a notice to a phone.
 set -euo pipefail
 
 BASE="${BASE:-http://localhost:8892}"
@@ -526,6 +530,41 @@ else
     pass "distinct selections -> distinct cart lines"
   fi
 fi
+
+# 20. Avisos a grupos de tarjetas (Loyalty\NoticeRoutes) ------------------------
+# Refusals only: a valid send would notify whoever holds a card on this
+# install. The sends themselves are covered by the manual matrix in
+# docs/apple-wallet.md ("Avisos a grupos").
+GROUPS_URL="$BASE/wp-json/haramara/v1/pos/loyalty/notice/groups"
+[ "$(code "$BASE/wp-json/haramara/v1/pos/loyalty/audience")" = "401" ] || fail "anonymous GET pos/loyalty/audience not 401"
+[ "$(code -X POST -H 'Content-Type: application/json' -d '{"groups":[{"from":2,"to":2,"text":"x"}]}' "$GROUPS_URL")" = "401" ] \
+  || fail "anonymous POST pos/loyalty/notice/groups not 401"
+pass "avisos a grupos: anonymous refused on both routes"
+
+AH=$(mktemp)
+AUD=$(api "${AUTH[@]}" -D "$AH" "$BASE/wp-json/haramara/v1/pos/loyalty/audience")
+echo "$AUD" | $JQ -e '(.size | type == "number") and (.cards | type == "array")
+  and (.size as $size | [.cards[] | keys == ["code", "id", "phones", "sellos"] and .sellos >= 0 and .sellos <= $size] | all)' >/dev/null \
+  || { echo "$AUD" | $JQ '{size, first: .cards[0]}'; fail "audience shape (id, code, sellos, phones — nothing else)"; }
+echo "$AUD" | grep -Eq '[a-z0-9]{8,64}\.[a-f0-9]{64}' && fail "audience leaked a card token"
+grep -iq '^cache-control:.*no-store' "$AH" || fail "audience is cacheable (no no-store)"
+pass "audience: $(echo "$AUD" | $JQ -r '.cards | length') reachable cards, no card token, no-store"
+
+refused() { # name, expected code, JSON body
+  local got
+  got=$(api "${AUTH[@]}" -X POST -H 'Content-Type: application/json' -d "$3" "$GROUPS_URL")
+  echo "$got" | $JQ -e --arg c "$2" '.code == $c' >/dev/null || { echo "$got" | $JQ '{code, message}'; fail "avisos a grupos: $1 not refused as $2"; }
+}
+NK="verify-$(date +%s)"
+refused "overlapping groups" haramara_notice_groups_overlap \
+  "{\"groups\":[{\"from\":2,\"to\":3,\"text\":\"a\"},{\"from\":3,\"to\":4,\"text\":\"b\"}],\"idempotency_key\":\"$NK-overlap\"}"
+refused "a group with no text" haramara_notice_empty \
+  "{\"groups\":[{\"from\":2,\"to\":2,\"text\":\"   \"}],\"idempotency_key\":\"$NK-empty\"}"
+refused "a range past the card" haramara_notice_group_range \
+  "{\"groups\":[{\"from\":2,\"to\":999,\"text\":\"a\"}],\"idempotency_key\":\"$NK-range\"}"
+refused "a card that does not exist" haramara_notice_cards_unknown \
+  "{\"groups\":[{\"from\":2,\"to\":2,\"text\":\"a\"}],\"exclude\":[999999999],\"idempotency_key\":\"$NK-unknown\"}"
+pass "avisos a grupos: overlap, empty text, bad range and unknown card refused"
 
 echo
 echo "All Phase A checks passed. Test orders left in DB: #$ORDER_ID (pickup), walk-in above."
