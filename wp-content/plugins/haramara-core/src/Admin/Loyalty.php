@@ -6,8 +6,8 @@
  * the one thing to print:
  *
  *  - Resumen: cards created, stamps and redemptions, passes in each Wallet.
- *  - Estado: the reward rule in force and whether Apple Wallet and Google
- *    Wallet are live.
+ *  - Estado: the reward rule in force, whether Apple Wallet and Google
+ *    Wallet are live, and the picture of the seals Google fetches for a pass.
  *  - Volante: the QR flyer for the bar, as a print-ready page of its own.
  *
  * The daily work — stamping a guest's card, sending a notice — has a screen
@@ -23,6 +23,8 @@ namespace Haramara\Core\Admin;
 use Haramara\Core\Contracts\Bootable;
 use Haramara\Core\Loyalty\GoogleWallet;
 use Haramara\Core\Loyalty\Members;
+use Haramara\Core\Loyalty\SealImage;
+use Haramara\Core\Loyalty\SealStrip;
 use Haramara\Core\Loyalty\WalletPass;
 use Haramara\Core\Loyalty\WalletWebService;
 use Haramara\Core\Setup\Activator;
@@ -91,6 +93,10 @@ final class Loyalty implements Bootable {
 		} else {
 			$google_badge = __( 'Activo', 'haramara-core' );
 		}
+		// The seals Google shows on a pass are a picture it fetches from this
+		// site: one of them, for the rule in force, to open and look at.
+		$seal_size  = $rules['goal'] > 0 ? (int) $rules['goal'] : SealStrip::TRACK;
+		$seal_image = $google_on ? SealImage::url( $seal_size, min( 3, $seal_size ) ) : null;
 		$cards      = Members::count();
 		$now        = new \DateTimeImmutable( 'now', Options::timezone() );
 		$today      = $now->setTime( 0, 0 )->format( 'Y-m-d H:i:s' );
@@ -165,6 +171,21 @@ final class Loyalty implements Bootable {
 							<?php esc_html_e( 'Google Wallet está en pruebas: los clientes no ven el botón. Para probarlo, abre en un teléfono Android:', 'haramara-core' ); ?>
 							<code><?php echo esc_html( add_query_arg( 'google-wallet', '1', $page_url ) ); ?></code>
 						</p>
+					<?php endif; ?>
+					<?php if ( $google_on && null !== $seal_image ) : ?>
+						<p class="description">
+							<?php esc_html_e( 'Los sellos del pase de Google son una imagen que Google toma de este sitio.', 'haramara-core' ); ?>
+							<a href="<?php echo esc_url( $seal_image ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Ver un ejemplo', 'haramara-core' ); ?></a>
+						</p>
+					<?php elseif ( $google_on && $seal_size > SealStrip::MAX_SEALS ) : ?>
+						<p class="description">
+							<?php
+							/* translators: %d: the most seals a pass can draw. */
+							echo esc_html( sprintf( __( 'Con una regla de más de %d sellos, el pase de Google muestra el número en lugar de los sellos.', 'haramara-core' ), SealStrip::MAX_SEALS ) );
+							?>
+						</p>
+					<?php elseif ( $google_on ) : ?>
+						<p class="description"><?php esc_html_e( 'Este servidor no pudo crear la imagen de los sellos: el pase de Google muestra solo el número de sellos.', 'haramara-core' ); ?></p>
 					<?php endif; ?>
 					<?php if ( null !== $google_err ) : ?>
 						<p class="description">
