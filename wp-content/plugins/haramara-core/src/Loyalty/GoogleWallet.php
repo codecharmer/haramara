@@ -23,10 +23,19 @@
  *    plain message, because every rewrite REPLACES the object: without it
  *    the next stamp would wipe the notice off the pass.
  *
+ * The pass's face is the card's: the track of brand seals the web card and
+ * the Apple pass show, lit ones for the card's sellos, as the object's hero
+ * image. Google fetches a picture from a public address instead of taking
+ * its bytes, so SealImage keeps one PNG per seal state under uploads and the
+ * object names the one for its state; a stamp rewrites the object with the
+ * next. The count stays beside it as text — it is what a screen reader
+ * reads, and what is left where the picture cannot be drawn or Google will
+ * not take it (sync_card() then sends the card again without it).
+ *
  * Content policy (PRODUCT.md), as on every other surface: with no goal set
- * the pass shows the stamp count and nothing else — no reward line, no
- * "rewards" counter. The reward text is the owner's own, and only appears
- * once a goal exists.
+ * the pass shows the seals, the stamp count and nothing else — no reward
+ * line, no "rewards" counter. The reward text is the owner's own, and only
+ * appears once a goal exists.
  *
  * Configuration is constants-only, like Apple's and Twilio's:
  * `HARAMARA_GOOGLE_WALLET_ISSUER_ID` and `HARAMARA_GOOGLE_WALLET_KEY_PATH`,
@@ -49,9 +58,11 @@
  * Shapes follow Google's published API (discovery document revision 20261218
  * and the loyalty-card guides, read December 2026):
  * https://developers.google.com/wallet/retail/loyalty-cards
- * NOTHING here has run against Google yet — see the runbook. That includes
- * the notice path (`loyaltyobject.addmessage`, the `Message` type and the
- * object's `messages[]`, read in the reference the same month).
+ * The first real pass was saved and stamped in December 2026, in demo mode.
+ * Not yet run against Google: the notice path (`loyaltyobject.addmessage`,
+ * the `Message` type and the object's `messages[]`, read in the reference
+ * the same month) and the seals (`heroImage`, revision 20261220) — see the
+ * runbook.
  *
  * @package Haramara\Core
  */
@@ -119,6 +130,7 @@ final class GoogleWallet implements Bootable {
 			'stamps'  => 'Sellos',
 			'rewards' => 'Recompensas',
 			'card'    => 'Tarjeta',
+			'seals'   => '%1$d de %2$d sellos encendidos', // The picture's description, as on the web card.
 			'with'    => 'Con %d sellos', // %d: stamps needed for the reward.
 			'how'     => 'Cómo funciona',
 			'show'    => 'Muestra este código en barra al pagar.',
@@ -129,6 +141,7 @@ final class GoogleWallet implements Bootable {
 			'stamps'  => 'Stamps',
 			'rewards' => 'Rewards',
 			'card'    => 'Card',
+			'seals'   => '%1$d of %2$d seals lit',
 			'with'    => 'With %d stamps',
 			'how'     => 'How it works',
 			'show'    => 'Show this code at the bar when you pay.',
@@ -521,24 +534,27 @@ final class GoogleWallet implements Bootable {
 			return $class;
 		}
 
-		$object = self::object_definition( $card, $config );
-		$path   = '/loyaltyObject/' . rawurlencode( (string) $object['id'] );
+		$object   = self::object_definition( $card, $config );
+		$response = $this->write_object( $object, $config, $known, $create );
 
-		// Lead with the call most likely to succeed; each falls back to the other.
-		if ( $known ) {
-			$response = $this->request( 'PUT', $path, $object, $config );
-			if ( 404 === $response['status'] ) {
-				if ( ! $create ) {
-					return new \WP_Error( 'haramara_google_wallet_gone', __( 'Google Wallet ya no tiene esta tarjeta.', 'haramara-core' ), array( 'status' => 404 ) );
-				}
-				$response = $this->request( 'POST', '/loyaltyObject', $object, $config );
+		// The seals are the one part of a card Google has to come and fetch
+		// from us, and nothing says what it answers when it cannot. If it
+		// turns the card down with them, send it once more without: a pass
+		// that shows its count is worth more than a pass that would not save.
+		if ( isset( $object['heroImage'] ) && self::refused( $response['status'] ) ) {
+			$said = is_array( $response['body']['error'] ?? null ) ? (string) ( $response['body']['error']['message'] ?? '' ) : '';
+			unset( $object['heroImage'] );
+			$response = $this->write_object( $object, $config, $known, $create );
+			if ( 200 === $response['status'] ) {
+				// Synced, but not as meant: this stays on the Estado screen
+				// until a card goes through with its seals.
+				self::remember_error( trim( 'Google no aceptó la imagen de los sellos; el pase quedó solo con el número. ' . $said ) );
+				return true;
 			}
-		} else {
-			$response = $this->request( 'POST', '/loyaltyObject', $object, $config );
-			if ( 409 === $response['status'] ) {
-				// Already there: an earlier tap, or a concurrent one.
-				$response = $this->request( 'PUT', $path, $object, $config );
-			}
+		}
+
+		if ( 404 === $response['status'] && $known && ! $create ) {
+			return new \WP_Error( 'haramara_google_wallet_gone', __( 'Google Wallet ya no tiene esta tarjeta.', 'haramara-core' ), array( 'status' => 404 ) );
 		}
 
 		if ( 200 !== $response['status'] ) {
@@ -547,6 +563,46 @@ final class GoogleWallet implements Bootable {
 
 		self::forget_error();
 		return true;
+	}
+
+	/**
+	 * Create or replace one object at Google, leading with the call most
+	 * likely to succeed; each falls back to the other.
+	 *
+	 * @param array<string,mixed> $definition Object definition.
+	 * @param GoogleConfig        $config     API config.
+	 * @param bool                $known      We believe the object exists (try the update first).
+	 * @param bool                $create     Create the object when Google does not have it.
+	 * @return ApiResult
+	 */
+	private function write_object( array $definition, array $config, bool $known, bool $create ): array {
+		$path = '/loyaltyObject/' . rawurlencode( (string) $definition['id'] );
+
+		if ( $known ) {
+			$response = $this->request( 'PUT', $path, $definition, $config );
+			if ( 404 === $response['status'] && $create ) {
+				$response = $this->request( 'POST', '/loyaltyObject', $definition, $config );
+			}
+			return $response;
+		}
+
+		$response = $this->request( 'POST', '/loyaltyObject', $definition, $config );
+		if ( 409 === $response['status'] ) {
+			// Already there: an earlier tap, or a concurrent one.
+			$response = $this->request( 'PUT', $path, $definition, $config );
+		}
+		return $response;
+	}
+
+	/**
+	 * Whether Google turned a card down for what it says — as opposed to who
+	 * is asking (401, 403), how often (429), or the two answers that are
+	 * steps of a create-or-replace (404, 409).
+	 *
+	 * @param int $status HTTP status of the answer.
+	 */
+	private static function refused( int $status ): bool {
+		return $status >= 400 && $status < 500 && ! in_array( $status, array( 401, 403, 404, 409, 429 ), true );
 	}
 
 	/**
@@ -646,9 +702,10 @@ final class GoogleWallet implements Bootable {
 	/**
 	 * The loyalty object: one card.
 	 *
-	 * With no goal: the stamp count, how to use the card, and nothing else.
-	 * With a goal: progress toward it, the rewards ready to claim, and the
-	 * owner's reward line when one is written.
+	 * Its face is the track of seals (seal_image()). With no goal: the seals,
+	 * the stamp count, how to use the card, and nothing else. With a goal:
+	 * progress toward it, the rewards ready to claim, and the owner's reward
+	 * line when one is written.
 	 *
 	 * Public and static so the definition can be inspected without credentials.
 	 *
@@ -738,6 +795,13 @@ final class GoogleWallet implements Bootable {
 			'localizedBody'   => self::localized_pair( $how_es, $how_en ),
 		);
 
+		// The card's face. The count above stays whether or not there is a
+		// picture: it is the text a screen reader and a slow phone have.
+		$seals = self::seal_image( $card );
+		if ( null !== $seals ) {
+			$object['heroImage'] = $seals;
+		}
+
 		// The notice in force rides on the object, or the replace (PUT) that
 		// follows the next stamp would take it off the pass. Plain TEXT: only
 		// addMessage announces a notice (see notice_message()).
@@ -747,6 +811,33 @@ final class GoogleWallet implements Bootable {
 		}
 
 		return $object;
+	}
+
+	/**
+	 * The card's seals as the pass's hero image: the picture for this card's
+	 * seal state (SealImage), described the way the web card names its track.
+	 * Null where the picture cannot be had; the pass then shows its count.
+	 *
+	 * The picture is seals and nothing else — no figure, no word — so with no
+	 * goal it promises what the web card's ten seals promise: nothing.
+	 *
+	 * @param array<string,int|string> $card Card payload (Members).
+	 * @return array<string,mixed>|null
+	 */
+	private static function seal_image( array $card ): ?array {
+		$face = SealStrip::track( $card );
+		$url  = SealImage::url( $face['size'], $face['on'] );
+		if ( null === $url ) {
+			return null;
+		}
+
+		return array(
+			'sourceUri'          => array( 'uri' => $url ),
+			'contentDescription' => self::localized_pair(
+				sprintf( self::COPY['es']['seals'], $face['on'], $face['size'] ),
+				sprintf( self::COPY['en']['seals'], $face['on'], $face['size'] )
+			),
+		);
 	}
 
 	/**

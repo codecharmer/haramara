@@ -324,7 +324,10 @@ lit per visit, over the QR. No figures on the front.
   `rgb(13,12,10)`. To remake them after a logo change, render those two
   states at 232 px with a 4 px ring on that ground and save each as a 240 px
   PNG; `SealStrip::GROUND`, the two files and the pass's `backgroundColor`
-  must stay the same colour or the strip shows an edge.
+  must stay the same colour or the strip shows an edge. The Google pass's
+  picture is drawn from the same two files (`docs/google-wallet.md`, "The
+  seals on the pass"), and its address follows them: remade seals reach a
+  Google pass at its card's next stamp, with nothing else to do.
 - **What moved.** The count («Sellos») and «Recompensas canjeadas» are on the
   back, under «Aviso»; the latter only once there is a goal or something was
   redeemed. With a reward waiting the front gets one line («Recompensa lista ·
